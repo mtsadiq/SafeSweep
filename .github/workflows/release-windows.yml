@@ -56,6 +56,8 @@ jobs:
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { $iscc = "${env:ProgramFiles}\Inno Setup 6\ISCC.exe" }
           & $iscc "/DAppVersion=${{ env.APP_VERSION }}" "installer\SafeSweep.iss"
+          if (-not (Test-Path "publish\installer\SafeSweep-Setup-win-x64.exe")) { throw "Installer was not created" }
+          Copy-Item "publish\installer\SafeSweep-Setup-win-x64.exe" -Destination "SafeSweep-Setup-win-x64.exe" -Force
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
@@ -63,7 +65,7 @@ jobs:
           name: SafeSweep-win-x64
           path: |
             SafeSweep-win-x64-portable.zip
-            publish/installer/SafeSweep-Setup-win-x64.exe
+            SafeSweep-Setup-win-x64.exe
           if-no-files-found: error
 
   release:
