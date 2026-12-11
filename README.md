@@ -64,5 +64,6 @@ Actions: `deleteContents`, `deleteFiles`, `deleteDir`, `command`, `recycleBin`, 
 ## Notes
 
 - Drives are currently informational (free-space widget); the scan evaluates the full catalog.
-- No installer/auto-update/telemetry. Run as Administrator for rules marked `needsAdmin`.
-- Approved visual reference: `D:\00_Projects\WinClean\SafeSweep.html` (design mockup, not required to build).
+- Windows only (WPF/Win32). No macOS build. Run as Administrator for rules marked 
+eedsAdmin.
+- Releases are built by GitHub Actions on version tags (*) and publish a portable zip and a Windows Setup .exe installer. The app shows its version and has a Help > Check for Updates action.

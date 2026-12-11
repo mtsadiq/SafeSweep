@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Reflection;
 using SafeSweep.App.Services;
 using SafeSweep.Core.Models;
 using SafeSweep.Core.Services;
@@ -60,6 +61,9 @@ public sealed class MainViewModel : ObservableObject
 
     public bool IsAdmin { get; }
     public string ElevationText => IsAdmin ? "Administrator" : "Standard user";
+    public string VersionText { get; } = "v" + (Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+        ?? Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3)
+        ?? "0.1.0");
 
     public DriveItem? SelectedDrive
     {

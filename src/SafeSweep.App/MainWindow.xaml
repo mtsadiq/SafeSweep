@@ -251,6 +251,7 @@
                 <MenuItem Header="Relaunch as Standard User" IsEnabled="False" />
             </MenuItem>
             <MenuItem Header="_Help">
+                <MenuItem Header="Check for Updates" Click="CheckUpdates_Click" />
                 <MenuItem Header="Safety Guide" Click="SafetyGuide_Click" />
                 <MenuItem Header="About" Click="About_Click" />
             </MenuItem>
@@ -457,6 +458,10 @@
                     <ProgressBar Width="150" Height="6" Maximum="100" Value="{Binding ProgressValue}"
                                  Foreground="{DynamicResource Accent}" Background="{DynamicResource TrackBg}"
                                  BorderThickness="0" Margin="0,0,16,0" />
+                    <TextBlock x:Name="updateLink" Text="Check for updates" Foreground="{DynamicResource Accent}" FontWeight="SemiBold"
+                               FontSize="12" Cursor="Hand" MouseLeftButtonUp="CheckUpdates_Click" VerticalAlignment="Center" Margin="0,0,16,0" />
+                    <TextBlock Text="{Binding VersionText}" Foreground="{DynamicResource TextTertiary}" FontSize="12"
+                               VerticalAlignment="Center" Margin="0,0,16,0" />
                     <TextBlock Text="View log" Foreground="{DynamicResource Accent}" FontWeight="SemiBold"
                                FontSize="12" Cursor="Hand" MouseLeftButtonUp="ViewLog_Click" VerticalAlignment="Center" />
                 </StackPanel>

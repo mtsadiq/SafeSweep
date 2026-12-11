@@ -159,9 +159,56 @@ namespace SafeSweep.App
             MessageBox.Show(this,
                 "SafeSweep\n" +
                 "Guided, catalog-driven disk cleanup for Windows.\n\n" +
-                "Version: 0.1 (development)\n" +
+                $"Version: {_vm.VersionText}\n" +
                 "Catalog-driven: locations come from embedded rules.",
                 "About SafeSweep", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+
+        private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
+        {
+            updateLink.IsEnabled = false;
+            var old = updateLink.Text;
+            updateLink.Text = "Checking...";
+            try
+            {
+                var update = await UpdateService.CheckForUpdateAsync();
+                if (update == null)
+                {
+                    MessageBox.Show(this, $"You are up to date ({_vm.VersionText}).", "SafeSweep",
+                        MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+
+                var msg = $"A new version is available.\n\nCurrent: v{update.CurrentVersion}\nLatest:  v{update.LatestVersion}\n\n" +
+                          (string.IsNullOrEmpty(update.DownloadUrl)
+                              ? "No downloadable asset was found. Open the release page instead?"
+                              : "Download and install the update now? SafeSweep will restart.");
+                var result = MessageBox.Show(this, msg, "Update available",
+                    MessageBoxButton.YesNo, MessageBoxImage.Information);
+                if (result != MessageBoxResult.Yes)
+                    return;
+
+                if (string.IsNullOrEmpty(update.DownloadUrl))
+                {
+                    Process.Start(new ProcessStartInfo(update.ReleaseUrl) { UseShellExecute = true });
+                    return;
+                }
+
+                updateLink.Text = "Downloading...";
+                var newExe = await UpdateService.DownloadUpdateAsync(update);
+                UpdateService.LaunchUpdaterAndExit(newExe);
+                Close();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, $"Update check failed:\n{ex.Message}", "SafeSweep",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                updateLink.Text = old;
+                updateLink.IsEnabled = true;
+            }
         }
 
         private void ThemeLight_Click(object sender, RoutedEventArgs e)
