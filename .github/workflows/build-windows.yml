@@ -1,0 +1,37 @@
+name: Build Windows
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "6.0.x"
+
+      - name: Restore
+        run: dotnet restore SafeSweep.sln
+
+      - name: Build
+        run: dotnet build SafeSweep.sln -c Release --no-restore
+
+      - name: Test
+        run: dotnet run --project tests/SafeSweep.Tests/SafeSweep.Tests.csproj -c Release --no-build
+
+      - name: Publish (win-x64 self-contained exe)
+        run: dotnet publish src/SafeSweep.App/SafeSweep.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o publish/win-x64
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SafeSweep-win-x64
+          path: publish/win-x64/
+          if-no-files-found: error

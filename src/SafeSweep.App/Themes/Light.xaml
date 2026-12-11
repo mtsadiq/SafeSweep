@@ -1,0 +1,32 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Light theme brushes -->
+    <SolidColorBrush x:Key="WindowBg" Color="#FAFAFB" />
+    <SolidColorBrush x:Key="PanelBg" Color="#F3F3F5" />
+    <SolidColorBrush x:Key="CardBg" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="TextPrimary" Color="#1F1F1F" />
+    <SolidColorBrush x:Key="TextSecondary" Color="#5C5C5C" />
+    <SolidColorBrush x:Key="TextTertiary" Color="#8A8A8A" />
+    <SolidColorBrush x:Key="Border1" Color="#E3E3E6" />
+    <SolidColorBrush x:Key="Border2" Color="#EDEDF0" />
+    <SolidColorBrush x:Key="HoverBg" Color="#F0F2F5" />
+    <SolidColorBrush x:Key="SelectedBg" Color="#E8F1FB" />
+    <SolidColorBrush x:Key="Accent" Color="#0F6CBD" />
+    <SolidColorBrush x:Key="AccentHover" Color="#115EA3" />
+    <SolidColorBrush x:Key="AccentText" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="SafeColor" Color="#2E7D32" />
+    <SolidColorBrush x:Key="SafeBg" Color="#E8F3E8" />
+    <SolidColorBrush x:Key="ModerateColor" Color="#EF6C00" />
+    <SolidColorBrush x:Key="ModerateBg" Color="#FDF0E6" />
+    <SolidColorBrush x:Key="RiskColor" Color="#C62828" />
+    <SolidColorBrush x:Key="RiskBg" Color="#FBEAEA" />
+    <SolidColorBrush x:Key="TrackBg" Color="#E2E5EA" />
+    <SolidColorBrush x:Key="TableHeaderBg" Color="#F7F8FA" />
+    <SolidColorBrush x:Key="RowHover" Color="#F8FAFC" />
+    <SolidColorBrush x:Key="ReadyBg" Color="#E7F4E7" />
+    <SolidColorBrush x:Key="RunningBg" Color="#FDF0E6" />
+    <SolidColorBrush x:Key="NeutralBg" Color="#EEF0F4" />
+    <SolidColorBrush x:Key="ChipSelectedBg" Color="#F4F9FF" />
+    <SolidColorBrush x:Key="ChipSelectedBorder" Color="#C9DEFA" />
+    <SolidColorBrush x:Key="BadgeBg" Color="#EEF0F3" />
+</ResourceDictionary>

@@ -1,0 +1,74 @@
+<Window x:Class="SafeSweep.App.CleanConfirmDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Confirm cleanup"
+        Width="520"
+        SizeToContent="Height"
+        MaxHeight="640"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Background="{DynamicResource CardBg}">
+    <Grid Margin="22">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock x:Name="headerText" Grid.Row="0" FontSize="16" FontWeight="Bold"
+                   Foreground="{DynamicResource TextPrimary}" />
+
+        <TextBlock x:Name="noteText" Grid.Row="1" Margin="0,8,0,0" TextWrapping="Wrap" FontSize="12.5"
+                   Foreground="{DynamicResource TextSecondary}" />
+
+        <Border Grid.Row="2" Margin="0,12,0,0" CornerRadius="8" BorderThickness="1"
+                BorderBrush="{DynamicResource Border1}" Background="{DynamicResource CardBg}" MinHeight="120">
+            <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto">
+                <ListBox x:Name="itemsList" BorderThickness="0" Background="Transparent"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="2,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12.5"
+                                               Foreground="{DynamicResource TextPrimary}" />
+                                    <TextBlock Text="{Binding Category}" FontSize="11"
+                                               Foreground="{DynamicResource TextTertiary}" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="1" Text="{Binding SizeText}" FontWeight="Bold" FontSize="12.5"
+                                           VerticalAlignment="Center" Margin="12,0,6,0"
+                                           Foreground="{DynamicResource TextPrimary}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </ScrollViewer>
+        </Border>
+
+        <StackPanel Grid.Row="3" x:Name="typePanel" Margin="0,14,0,0" Visibility="Collapsed">
+            <TextBlock Text="Type CLEAN to confirm this risk-level cleanup (cannot be undone):"
+                       TextWrapping="Wrap" FontSize="12.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource RiskColor}" />
+            <TextBox x:Name="typeBox" Margin="0,6,0,0" Height="30" VerticalContentAlignment="Center"
+                     TextChanged="TypeBox_TextChanged" />
+        </StackPanel>
+
+        <Grid Grid.Row="4" Margin="0,18,0,0">
+            <TextBlock x:Name="totalText" VerticalAlignment="Center" FontSize="13" FontWeight="Bold"
+                       Foreground="{DynamicResource TextPrimary}" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Cancel" MinWidth="84" Height="34" Margin="0,0,8,0" Click="Cancel_Click" />
+                <Button x:Name="confirmBtn" Content="Clean" MinWidth="110" Height="34"
+                        Background="{DynamicResource Accent}" Foreground="{DynamicResource AccentText}"
+                        BorderThickness="0" Click="Confirm_Click" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

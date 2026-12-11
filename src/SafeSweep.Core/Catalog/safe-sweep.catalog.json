@@ -1,0 +1,327 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "id": "safe.temp.user",
+      "name": "User Temp files",
+      "category": "Windows System",
+      "tier": "safe",
+      "paths": ["%TEMP%"],
+      "action": "deleteContents",
+      "processesToClose": [],
+      "needsAdmin": false,
+      "regenerates": true,
+      "impact": "Temporary files are recreated as apps run.",
+      "why": "Temporary files apps leave behind; safe to delete."
+    },
+    {
+      "id": "safe.temp.windows",
+      "name": "Windows Temp",
+      "category": "Windows System",
+      "tier": "safe",
+      "paths": ["C:\\Windows\\Temp"],
+      "action": "deleteContents",
+      "processesToClose": [],
+      "needsAdmin": false,
+      "regenerates": true,
+      "impact": "Rebuilt as needed; in-use files are skipped.",
+      "why": "System temporary files; safe to delete."
+    },
+    {
+      "id": "safe.recyclebin",
+      "name": "Recycle Bin",
+      "category": "Windows System",
+      "tier": "safe",
+      "paths": [],
+      "action": "recycleBin",
+      "processesToClose": [],
+      "needsAdmin": false,
+      "regenerates": true,
+      "impact": "Deleted files are purged permanently.",
+      "why": "Files already deleted and waiting to be purged."
+    },
+    {
+      "id": "safe.crashdumps",
+      "name": "Crash dumps",
+      "category": "Windows System",
+      "tier": "safe",
+      "paths": ["%LOCALAPPDATA%\\CrashDumps"],
+      "action": "deleteContents",
+      "regenerates": false,
+      "impact": "Diagnostic data from past crashes is removed.",
+      "why": "Diagnostic dumps from past crashes; not needed."
+    },
+    {
+      "id": "safe.thumbnails",
+      "name": "Thumbnail cache",
+      "category": "Windows System",
+      "tier": "safe",
+      "paths": ["%LOCALAPPDATA%\\Microsoft\\Windows\\Explorer\\thumbcache_*.db"],
+      "action": "deleteFiles",
+      "regenerates": true,
+      "impact": "Thumbnails rebuild automatically as you browse.",
+      "why": "Image thumbnail cache; safe to delete."
+    },
+    {
+      "id": "safe.logs.windows",
+      "name": "Windows Logs (old)",
+      "category": "Windows System",
+      "tier": "safe",
+      "paths": ["C:\\Windows\\Logs"],
+      "action": "deleteContents",
+      "needsAdmin": true,
+      "regenerates": true,
+      "impact": "Historical logs removed; new logs continue.",
+      "why": "Rotated log files; old ones are safe to remove."
+    },
+    {
+      "id": "safe.cache.npm",
+      "name": "npm cache",
+      "category": "Dev Tools",
+      "tier": "safe",
+      "paths": ["%LOCALAPPDATA%\\npm-cache"],
+      "action": "deleteContents",
+      "regenerates": true,
+      "impact": "Packages re-download on next install.",
+      "why": "Package download cache; rebuilds automatically."
+    },
+    {
+      "id": "safe.cache.pip",
+      "name": "pip cache",
+      "category": "Dev Tools",
+      "tier": "safe",
+      "paths": ["%LOCALAPPDATA%\\pip\\Cache"],
+      "action": "deleteContents",
+      "regenerates": true,
+      "impact": "Python packages re-download on install.",
+      "why": "Python package cache; safe to delete."
+    },
+    {
+      "id": "safe.cache.winget",
+      "name": "WinGet cache",
+      "category": "Dev Tools",
+      "tier": "safe",
+      "paths": ["%LOCALAPPDATA%\\Microsoft\\WinGet"],
+      "action": "deleteContents",
+      "regenerates": true,
+      "impact": "Installer cache re-downloads when needed.",
+      "why": "Package installer cache; safe to delete."
+    },
+    {
+      "id": "safe.cache.chrome",
+      "name": "Chrome cache",
+      "category": "Browsers",
+      "tier": "safe",
+      "paths": [
+        "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\Cache",
+        "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\Code Cache"
+      ],
+      "action": "deleteContents",
+      "processesToClose": ["chrome"],
+      "regenerates": true,
+      "impact": "Web pages reload slightly slower once.",
+      "why": "Cached web content; close Chrome to clean."
+    },
+    {
+      "id": "safe.cache.edge",
+      "name": "Edge cache",
+      "category": "Browsers",
+      "tier": "safe",
+      "paths": [
+        "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\Default\\Cache",
+        "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\Default\\Code Cache"
+      ],
+      "action": "deleteContents",
+      "processesToClose": ["msedge"],
+      "regenerates": true,
+      "impact": "Web pages reload slightly slower once.",
+      "why": "Cached web content; close Edge to clean."
+    },
+    {
+      "id": "safe.cache.gemini",
+      "name": "Google Gemini cache",
+      "category": "AI / ML",
+      "tier": "safe",
+      "paths": ["%LOCALAPPDATA%\\Google\\Gemini"],
+      "action": "deleteContents",
+      "regenerates": true,
+      "impact": "App cache regenerates on next launch.",
+      "why": "App cache for Gemini; regenerates."
+    },
+    {
+      "id": "safe.cache.vscode",
+      "name": "VS Code cache",
+      "category": "Dev Tools",
+      "tier": "safe",
+      "paths": [
+        "%APPDATA%\\Code\\Cache",
+        "%APPDATA%\\Code\\CachedData"
+      ],
+      "action": "deleteContents",
+      "processesToClose": ["code"],
+      "regenerates": true,
+      "impact": "Editor rebuilds its cache on next launch.",
+      "why": "Editor render cache; rebuilds on launch."
+    },
+
+    {
+      "id": "mod.gradle",
+      "name": "Gradle build caches",
+      "category": "Dev Tools",
+      "tier": "moderate",
+      "paths": [
+        "%USERPROFILE%\\.gradle\\caches",
+        "%USERPROFILE%\\.gradle\\wrapper"
+      ],
+      "action": "deleteContents",
+      "regenerates": true,
+      "impact": "Next build re-downloads dependencies (slower once).",
+      "why": "Build cache; regenerates on next build."
+    },
+    {
+      "id": "mod.maven",
+      "name": "Maven repository",
+      "category": "Dev Tools",
+      "tier": "moderate",
+      "paths": ["%USERPROFILE%\\.m2\\repository"],
+      "action": "deleteContents",
+      "regenerates": true,
+      "impact": "Dependencies re-download on next build.",
+      "why": "Local dependency cache; regenerates."
+    },
+    {
+      "id": "mod.huggingface",
+      "name": "Hugging Face cache",
+      "category": "AI / ML",
+      "tier": "moderate",
+      "paths": ["%USERPROFILE%\\.cache\\huggingface"],
+      "action": "deleteContents",
+      "regenerates": true,
+      "impact": "Models re-download on next use (bandwidth/time).",
+      "why": "Model cache; safe but costs bandwidth to restore."
+    },
+    {
+      "id": "mod.antigravity",
+      "name": "Antigravity / Gemini agent data",
+      "category": "AI / ML",
+      "tier": "moderate",
+      "paths": [
+        "%USERPROFILE%\\.gemini\\antigravity",
+        "%USERPROFILE%\\.gemini\\antigravity-ide"
+      ],
+      "action": "deleteContents",
+      "regenerates": true,
+      "impact": "Agent workspace cache regenerates on next run.",
+      "why": "Agent cache; rebuilds automatically."
+    },
+    {
+      "id": "mod.androidstudio",
+      "name": "Android Studio caches",
+      "category": "Dev Tools",
+      "tier": "moderate",
+      "paths": ["%LOCALAPPDATA%\\Google\\AndroidStudio*"],
+      "action": "deleteContents",
+      "regenerates": true,
+      "impact": "IDE re-indexes on next open.",
+      "why": "IDE caches; rebuild on launch."
+    },
+    {
+      "id": "mod.windowsupdate",
+      "name": "Windows Update download cache",
+      "category": "Windows System",
+      "tier": "moderate",
+      "paths": ["C:\\Windows\\SoftwareDistribution\\Download"],
+      "action": "deleteContents",
+      "preCommand": "net stop wuauserv & net stop bits",
+      "postCommand": "net start wuauserv & net start bits",
+      "needsAdmin": true,
+      "regenerates": true,
+      "impact": "Windows re-downloads update payloads if needed.",
+      "why": "Old update payloads; safe to remove."
+    },
+    {
+      "id": "mod.wsl",
+      "name": "WSL disk (Ubuntu)",
+      "category": "Dev Tools",
+      "tier": "moderate",
+      "paths": ["%LOCALAPPDATA%\\Packages\\CanonicalGroupLimited.Ubuntu_*\\LocalState\\ext4.vhdx"],
+      "action": "command",
+      "command": "wsl.exe --shutdown",
+      "regenerates": false,
+      "impact": "Shuts down WSL so the virtual disk can compact.",
+      "why": "WSL virtual disk; compaction reclaims free space inside it."
+    },
+
+    {
+      "id": "risk.ollama",
+      "name": "Ollama models",
+      "category": "AI / ML",
+      "tier": "risk",
+      "paths": ["%USERPROFILE%\\.ollama\\models"],
+      "action": "deleteContents",
+      "regenerates": true,
+      "impact": "Local LLM weights must be re-downloaded (GBs).",
+      "why": "Large model files; deleting removes offline models."
+    },
+    {
+      "id": "risk.lmstudio",
+      "name": "LM Studio models",
+      "category": "AI / ML",
+      "tier": "risk",
+      "paths": ["%LOCALAPPDATA%\\LM-Studio\\models"],
+      "action": "deleteContents",
+      "regenerates": true,
+      "impact": "Model files must be re-downloaded.",
+      "why": "Large local model files; deleting removes them."
+    },
+    {
+      "id": "risk.outlook",
+      "name": "Outlook .ost (mailbox)",
+      "category": "Communication",
+      "tier": "risk",
+      "paths": ["%LOCALAPPDATA%\\Microsoft\\Outlook\\*.ost"],
+      "action": "deleteFiles",
+      "processesToClose": ["OUTLOOK"],
+      "regenerates": true,
+      "impact": "Mailbox re-syncs from the server (time/bandwidth).",
+      "why": "Offline mail cache; full re-sync required."
+    },
+    {
+      "id": "risk.winsxs",
+      "name": "WinSxS component cleanup (DISM)",
+      "category": "Windows System",
+      "tier": "risk",
+      "paths": ["C:\\Windows\\WinSxS"],
+      "action": "dismCleanup",
+      "needsAdmin": true,
+      "regenerates": false,
+      "impact": "Cannot uninstall existing Windows updates afterward.",
+      "why": "Removes superseded components; irreversible."
+    },
+    {
+      "id": "risk.hibernation",
+      "name": "Hibernation file",
+      "category": "Windows System",
+      "tier": "risk",
+      "paths": ["C:\\hiberfil.sys"],
+      "action": "powercfg",
+      "needsAdmin": true,
+      "regenerates": true,
+      "impact": "Removes Hibernate and Fast Startup.",
+      "why": "Hibernation file; disabling frees the space."
+    },
+    {
+      "id": "risk.restorepoints",
+      "name": "System restore points",
+      "category": "Windows System",
+      "tier": "risk",
+      "paths": [],
+      "action": "command",
+      "command": "vssadmin delete shadows /all /quiet",
+      "needsAdmin": true,
+      "regenerates": false,
+      "impact": "Cannot roll back the system after deletion.",
+      "why": "Restore points provide rollback; deleting is irreversible."
+    }
+  ]
+}
