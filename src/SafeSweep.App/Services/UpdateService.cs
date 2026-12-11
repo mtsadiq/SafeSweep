@@ -139,11 +139,23 @@ public static class UpdateService
         return downloadPath;
     }
 
-    public static void LaunchUpdaterAndExit(string newExePath)
+    public static void LaunchUpdaterAndExit(string newFilePath)
     {
         var currentExe = Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule?.FileName;
         if (string.IsNullOrWhiteSpace(currentExe))
             throw new InvalidOperationException("Could not locate the current executable.");
+
+        // If we downloaded a Setup installer, run it and let the user complete install.
+        if (newFilePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+            && Path.GetFileName(newFilePath).Contains("Setup", StringComparison.OrdinalIgnoreCase))
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = newFilePath,
+                UseShellExecute = true
+            });
+            return;
+        }
 
         var currentPid = Environment.ProcessId;
         var scriptPath = Path.Combine(Path.GetTempPath(), "SafeSweepUpdates", "apply-update.cmd");
@@ -153,7 +165,7 @@ public static class UpdateService
         var script = $@"@echo off
 setlocal
 set ""TARGET={currentExe}""
-set ""SOURCE={newExePath}""
+set ""SOURCE={newFilePath}""
 :waitloop
 tasklist /FI ""PID eq {currentPid}"" | find ""{currentPid}"" >nul
 if not errorlevel 1 (
@@ -164,7 +176,7 @@ move /Y ""%TARGET%"" ""%TARGET%.old"" >nul 2>nul
 copy /Y ""%SOURCE%"" ""%TARGET%"" >nul
 if errorlevel 1 (
   echo Update failed. Could not replace %TARGET%.
-  echo If SafeSweep is installed in Program Files, run the Setup installer from the latest release instead.
+  echo If SafeSweep is installed in Program Files, run the Setup installer from the latest release.
   pause
   exit /b 1
 )

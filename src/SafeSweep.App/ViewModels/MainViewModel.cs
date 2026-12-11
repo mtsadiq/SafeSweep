@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text.Json;
 using SafeSweep.App.Services;
 using SafeSweep.Core.Models;
 using SafeSweep.Core.Services;
@@ -27,6 +29,9 @@ public sealed class MainViewModel : ObservableObject
     private readonly ActivityLogger _logger = new();
     private readonly Cleaner _cleaner;
     private IReadOnlyList<CatalogRule>? _rules;
+    private static readonly string ScanCachePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "SafeSweep", "last-scan.json");
 
     private DriveItem? _selectedDrive;
     private string _selectedCategory = "All categories";
@@ -50,6 +55,7 @@ public sealed class MainViewModel : ObservableObject
         BuildCategories();
 
         _rules = TryLoadRules();
+        LoadLastScan();
     }
 
     public ObservableCollection<DriveItem> Drives { get; } = new();
@@ -189,8 +195,9 @@ public sealed class MainViewModel : ObservableObject
 
             RebuildTierCollections();
             RecomputeTotals();
-            StatusText = "Scan complete";
+            StatusText = $"Scan complete ({DateTime.Now:t})";
             ProgressValue = 0;
+            SaveLastScan();
         }
         finally
         {
@@ -330,4 +337,102 @@ public sealed class MainViewModel : ObservableObject
 
     private string FormatTotal(CleanupTier tier)
         => ItemViewModel.FormatSize(Items.Where(i => i.Tier == tier).Sum(i => i.SizeBytes));
+
+    private sealed class ScanCacheEntry
+    {
+        public string RuleId { get; set; } = string.Empty;
+        public long Bytes { get; set; }
+        public bool Exists { get; set; }
+        public List<string> Paths { get; set; } = new();
+    }
+
+    private sealed class ScanCacheFile
+    {
+        public DateTime SavedUtc { get; set; }
+        public List<ScanCacheEntry> Items { get; set; } = new();
+    }
+
+    private void SaveLastScan()
+    {
+        try
+        {
+            var data = new ScanCacheFile
+            {
+                SavedUtc = DateTime.UtcNow,
+                Items = Items.Select(i => new ScanCacheEntry
+                {
+                    RuleId = i.Rule.Id,
+                    Bytes = i.Scan.Bytes,
+                    Exists = i.Scan.Exists,
+                    Paths = i.Scan.ResolvedPaths.ToList()
+                }).ToList()
+            };
+
+            Directory.CreateDirectory(Path.GetDirectoryName(ScanCachePath)!);
+            var json = JsonSerializer.Serialize(data);
+            File.WriteAllText(ScanCachePath, json);
+        }
+        catch
+        {
+            // cache is best-effort
+        }
+    }
+
+    private void LoadLastScan()
+    {
+        try
+        {
+            if (!File.Exists(ScanCachePath))
+            {
+                StatusText = "Ready - press Scan to analyze";
+                return;
+            }
+
+            var json = File.ReadAllText(ScanCachePath);
+            var data = JsonSerializer.Deserialize<ScanCacheFile>(json);
+            if (data == null || data.Items.Count == 0)
+            {
+                StatusText = "Ready - press Scan to analyze";
+                return;
+            }
+
+            var map = data.Items
+                .Where(i => !string.IsNullOrWhiteSpace(i.RuleId))
+                .GroupBy(i => i.RuleId, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+            foreach (var item in Items)
+                item.SelectionChanged -= OnItemSelectionChanged;
+            Items.Clear();
+
+            foreach (var rule in Rules)
+            {
+                if (!map.TryGetValue(rule.Id, out var cached))
+                    continue;
+
+                var scan = new ScanResult
+                {
+                    RuleId = rule.Id,
+                    Bytes = cached.Bytes,
+                    Exists = cached.Exists,
+                    ResolvedPaths = cached.Paths ?? new List<string>()
+                };
+                var vm = new ItemViewModel(rule, scan);
+                vm.SelectionChanged += OnItemSelectionChanged;
+                vm.Evaluate(IsAdmin, Array.Empty<string>());
+                Items.Add(vm);
+            }
+
+            RebuildTierCollections();
+            RecomputeTotals();
+            var when = data.SavedUtc.ToLocalTime();
+            StatusText = Items.Count > 0
+                ? $"Showing last scan ({when:g}). Press Scan/Refresh to rescan."
+                : "Ready - press Scan to analyze";
+        }
+        catch
+        {
+            StatusText = "Ready - press Scan to analyze";
+        }
+    }
 }
