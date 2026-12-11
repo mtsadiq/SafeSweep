@@ -10,15 +10,17 @@ snapshot" section accurate — it tells the next agent where to start.
 
 ## 0. Current snapshot
 
-- **Core project:** complete, builds clean.
-- **App project:** builds clean (dotnet build SafeSweep.sln -c Debug -> 0 errors, 0 warnings).
-- **MainWindow.xaml.cs:** implemented (ctor wiring, ConfigureGrid for all 3 grids, scan/clean handlers, running-row dialog flow, theme handlers, view-log/about/safety/admin handlers).
-- **MainViewModel.LogPath:** added (public string LogPath => _logger.LogPath;).
-- **Tests:** implemented as dependency-free console runner (	ests/SafeSweep.Tests/Program.cs); dotnet run --project tests/SafeSweep.Tests/SafeSweep.Tests.csproj -> 8 passed, 0 failed.
-- **README:** added (README.md), plus .gitignore for GitHub.
-- **HTML mockup:** approved (D:\00_Projects\WinClean\SafeSweep.html).
+- **Core project:** complete, builds clean (38 catalog rules, Recycle Bin & Shadow Copy scanners fixed).
+- **App project:** builds clean (`dotnet build SafeSweep.sln -c Debug` -> 0 errors, 0 warnings).
+- **MainWindow.xaml.cs:** redesigned for v0.2.0 v2 UI (hide `0 B` / `Not found` items, 5-column DataGrid with Select-All & numeric Size sort, unified tier cards, true Dark Mode + DWM title bar, inline banners, drive free-space refresh).
+- **MainViewModel.LogPath:** added (`public string LogPath => _logger.LogPath;`).
+- **Tests:** implemented as dependency-free console runner (`tests/SafeSweep.Tests/Program.cs`); `dotnet run --project tests/SafeSweep.Tests/SafeSweep.Tests.csproj` -> **9 passed, 0 failed**.
+- **GitHub & Releases:** repo initialized and pushed (`github.com/mtsadiq/SafeSweep`), tagged `v0.1.0`–`v0.1.3` with automated Inno Setup + portable zip release workflow.
+- **HTML mockups:** v0.1.x (`D:\00_Projects\SoftSweep\SafeSweep.html`) and v0.2.0 redesign (`D:\00_Projects\SoftSweep\SafeSweep-UI-Mockup-v2.html`, approved).
 
-**Recommended next action:** Step 4 - manual smoke test the WPF app on Windows (dotnet run --project src/SafeSweep.App/SafeSweep.App.csproj): scan, totals/filter, theme switch, running-row dialog, clean flow, admin relaunch. Then Step 6 wrap-up as needed.
+- **Installer & Updater:** `UpdateService` detects per-user `%LOCALAPPDATA%\Programs` and `unins000.exe` Setup installs; `SafeSweep.iss` updated with `CloseApplications=yes`, `RestartApplications=yes`, and `SafeSweep.ico` (`v0.2.0`).
+
+**Recommended next action:** Commit changes and push tag `v0.2.0` to GitHub (`git tag v0.2.0 && git push origin main --tags`) so GitHub Actions builds and publishes `SafeSweep-Setup-win-x64.exe` and `SafeSweep-win-x64-portable.zip`.
 
 ---
 
@@ -79,14 +81,15 @@ Build succeeded.
       DataGrids intentionally column-less).
 
 ### Reference
-- [x] Interactive HTML mockup at `D:\00_Projects\WinClean\SafeSweep.html` (approved).
+- [x] Interactive HTML mockup at `D:\00_Projects\SoftSweep\SafeSweep.html` (v0.1.x approved) and `D:\00_Projects\SoftSweep\SafeSweep-UI-Mockup-v2.html` (v0.2.0 approved).
 
 ---
 
 ## 3. In progress / broken
 
-- [ ] Smoke test not run in this session (build + automated tests verified only).
-- [ ] No git repo initialized yet (user plans to upload to GitHub).
+- [x] Git repo initialized and pushed to `github.com/mtsadiq/SafeSweep` (`v0.1.0`–`v0.1.3`).
+- [x] v0.2.0 Task 2 (WPF v2 UI redesign) complete; build and tests passing.
+- [x] v0.2.0 Task 3 (Updater/Installer fixes & v0.2.0 release prep) complete; ready to commit & tag `v0.2.0`.
 
 ---
 
@@ -201,21 +204,55 @@ failure. Suggested coverage:
 | `src/SafeSweep.App/RunningAppDialog.xaml(.cs)` | done |
 | `src/SafeSweep.App/CleanConfirmDialog.xaml(.cs)` | done |
 | `src/SafeSweep.App/MainWindow.xaml` | done (column-less grids by design) |
-| `src/SafeSweep.App/MainWindow.xaml.cs` | **default template — implement** |
-| `tests/SafeSweep.Tests/Program.cs` | **default — write tests** |
-| `README.md` | done |`n| `.gitignore` | done |
+| `src/SafeSweep.App/MainWindow.xaml.cs` | done (v0.1.x) |
+| `tests/SafeSweep.Tests/Program.cs` | done (9 tests passing) |
+| `README.md` | done |
+| `.gitignore` | done |
 | `docs/blueprint.md`, `docs/layout.md`, `docs/task.md` | done |
 
 ---
 
-## 6. Definition of done (v1)
+## 6. Definition of done (v1 / v0.1.x — complete)
 
 - [x] `dotnet build SafeSweep.sln` succeeds with 0 errors.
-- [ ] App launches and a full Scan populates all three tabs with sizes.
-- [ ] Category filter and summary chips update correctly.
-- [ ] Theme switch (Light/Dark/System) works live and persists.
-- [ ] Safe clean works end-to-end; Moderate shows confirm; Risk requires `CLEAN`.
-- [ ] Running-app rows open the dialog; force-close + re-check paths work.
-- [ ] Non-admin users see `NeedsAdmin`; Relaunch as Administrator works.
-- [ ] No deletion can escape `PathGuard` (verified by tests).
+- [x] App launches and a full Scan populates all three tabs with sizes.
+- [x] Category filter and summary chips update correctly.
+- [x] Theme switch (Light/Dark/System) works live and persists.
+- [x] Safe clean works end-to-end; Moderate shows confirm; Risk requires `CLEAN`.
+- [x] Running-app rows open the dialog; force-close + re-check paths work.
+- [x] Non-admin users see `NeedsAdmin`; Relaunch as Administrator works.
+- [x] No deletion can escape `PathGuard` (verified by tests).
 - [x] Test runner passes; README explains build/run/test and catalog extension.
+
+---
+
+## 7. v0.2.0 Checklist (Core Polish & v2 UI)
+
+### Task 1 — Safety & Scanner Fixes + Expanded C: Drive Catalog — DONE
+- [x] Fix `Scanner.cs` & `Cleaner.cs`: measure Recycle Bin via `SHQueryRecycleBin`, measure System Restore Points via `vssadmin list shadowstorage` (with `NeedsAdmin` fallback), check exit codes and measure before/after freed bytes on `Command` / `DismCleanup` / `Powercfg`.
+- [x] Fix unsafe/broken rules in `safe-sweep.catalog.json`: WinGet narrowed to cache-only paths, `Windows Temp` marked `needsAdmin: true`, `Windows Logs` narrowed to `CBS`/`DISM` under Moderate, removed blanket Antigravity & WSL rules, expanded Chrome/Edge to all profiles + `GPUCache`, added missing `processesToClose` (`studio64`, `ollama`, `LM Studio`), replaced hardcoded `C:\` with env vars.
+- [x] Add high-value `C:` drive & app rules (38 total rules): Delivery Optimization Cache, DirectX & GPU Shader Caches, Windows Error Reporting archives, Crash Memory Dumps, Leftover GPU Driver Installers (`NVIDIA`/`AMD`/`Intel`), Firefox, Brave, Discord, Teams, Spotify, Yarn & uv, NuGet, Windows Upgrade temp (`$WINDOWS.~BT` / `$Windows.~WS`), `Windows.old`.
+- [x] Update `SafeSweep.Tests` (9 passing tests including safety regressions).
+
+### Task 2 — WPF v2 UI Redesign (Reference: `SafeSweep-UI-Mockup-v2.html`) — DONE
+- [x] Hide `0 B` / `Not found` items by default + `"Show empty / not found (N)"` toggle + largest-first sort + friendly empty states.
+- [x] Hide empty sidebar categories + show category size badges + read-only storage card.
+- [x] Merge summary chips & tabs into unified clickable tier cards (`Safe`, `Moderate`, `Risk`) + Moderate/Risk guidance banners.
+- [x] Refactor DataGrid to 5 spacious columns with Select-All header checkbox, numerical `SizeBytes` sort, and inline `Close <App>…` / `Run as Admin` action buttons.
+- [x] Simplify toolbar (`Scan`/`Rescan`/`Cancel`, dynamic `Clean Selected (size)`, active theme highlight) and status bar (clean `v0.2.0` without hash, neutral `Standard user` pill, progress bar only when active).
+- [x] Fix Dark Mode (dark title bar via DWM, themed tabs/menus/dialogs/inputs) and replace routine `MessageBox` popups with dismissible inline banners; refresh drive free space after cleaning and re-check running apps on cached scan load.
+
+### Task 3 — Installer / Updater Fixes & v0.2.0 Release Prep — DONE
+- [x] Fix `UpdateService.IsInstalledInProgramFiles` (`IsInstalledViaSetup`) to also detect per-user `%LOCALAPPDATA%\Programs\SafeSweep` and `unins000.exe` installs so Setup users receive the installer update.
+- [x] Add `CloseApplications=yes`, `RestartApplications=yes`, and `Assets\SafeSweep.ico` in `SafeSweep.iss` / `SafeSweep.App.csproj`, sync fallback version to `0.2.0`, update README SmartScreen note, build Release & test.
+
+---
+
+## 8. Future Phases (Backlog)
+
+### v0.3.0 — Multi-Drive & Applications
+- [ ] Filter out virtual cloud mounts (e.g., Google Drive `G:`), add per-drive filtering + Large Files & Folders Finder (`C:`, `D:`, `E:`).
+- [ ] Add Installed App Uninstaller (sorted by size) + Startup Manager.
+
+### v0.4.0 — Safe Orphan Registry Cleaner
+- [ ] Add Safe Orphan Registry Cleaner (ghost uninstall entries, dead startup entries, broken App Paths, MUI cache) with automatic `.reg` backup and one-click restore.

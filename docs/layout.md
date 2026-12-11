@@ -5,9 +5,9 @@ _Last updated: 2026-12-11_
 This describes the WPF window layout implemented in
 `src/SafeSweep.App/MainWindow.xaml`, the bindings it expects, the DataGrid column
 set that must be injected in code-behind, the theme tokens, and the two dialogs.
-The approved visual reference is the interactive HTML mockup at
-`D:\00_Projects\WinClean\SafeSweep.html` (parent of the repo) — use it for look
-and feel, but the WPF file is the source of truth for the real app.
+The approved visual reference for v0.1.x was `D:\00_Projects\SoftSweep\SafeSweep.html`;
+the approved v0.2.0 UI redesign mockup is `D:\00_Projects\SoftSweep\SafeSweep-UI-Mockup-v2.html`.
+The WPF file is the source of truth for the real app.
 
 ---
 
@@ -58,8 +58,9 @@ and feel, but the WPF file is the source of truth for the real app.
 | Clean | Clean Selected | `Clean_Click` |
 | Settings | Relaunch as Administrator | `RelaunchAdmin_Click` |
 | Settings | Relaunch as Standard User | (disabled placeholder) |
-| Help | Safety Guide | `SafetyGuide_Click` |
-| Help | About | `About_Click` |
+| Help | Check for Updates | CheckUpdates_Click |
+| Help | Safety Guide | SafetyGuide_Click |
+| Help | About | About_Click |
 
 ### 2.2 Toolbar (Row 1)
 
@@ -116,10 +117,10 @@ grids, so the columns must be created per-grid in code-behind. See §5.
 
 ### 2.6 Status bar (Row 3)
 
-- Left: "Selected:" + `SelectedTotalText`; elevation badge bound to `ElevationText`
-  (styled with `RiskBg`/`RiskColor`); status text bound to `StatusText`.
-- Right: `ProgressBar` bound to `ProgressValue`; "View log" `TextBlock`
-  (`MouseLeftButtonUp="ViewLog_Click"`).
+- Left: "Selected:" + SelectedTotalText; elevation badge bound to ElevationText
+  (styled with RiskBg/RiskColor); status text bound to StatusText.
+- Right: ProgressBar bound to ProgressValue; "Check for updates" link
+  (CheckUpdates_Click); version (VersionText); "View log" (ViewLog_Click).
 
 ---
 
@@ -138,8 +139,9 @@ MainViewModel:
 | `SafeItems` / `ModerateItems` / `RiskItems` | `ObservableCollection<ItemViewModel>` | grids |
 | `SafeTotalText` / `ModerateTotalText` / `RiskTotalText` | `string` | chips |
 | `SelectedTotalText` | `string` | chip + status bar |
-| `IsAdmin` | `bool` | internal |
-| `ElevationText` | `string` | status badge |
+| IsAdmin | ool | internal |
+| ElevationText | string | status badge |
+| VersionText | string | status bar / About |
 | `StatusText` | `string` | status bar |
 | `ProgressValue` | `double` 0..100 | status progress bar |
 | `IsScanning` | `bool` (private set) | code-behind busy state |
@@ -289,8 +291,25 @@ Do not hardcode colors in new UI; add/use theme keys so both themes work.
 - **Theme clicks**: `ThemeManager.Apply(...)` + `ThemeManager.Save(...)`.
 - **Relaunch admin**: `ElevationHelper.RelaunchElevated()` then close the app.
 - **Safety Guide / About**: informational `MessageBox`.
-- **View log**: ensure the log exists; `Process.Start(new ProcessStartInfo(path){ UseShellExecute = true })`.
-  Requires a `LogPath` property (see `docs/task.md`); add
-  `public string LogPath => _logger.LogPath;` to `MainViewModel`.
+- **View log**: ensure the log exists; Process.Start(new ProcessStartInfo(path){ UseShellExecute = true }). MainViewModel.LogPath is exposed for this.
+- **Check for updates**: UpdateService.CheckForUpdateAsync(); on confirm download asset and apply (installer exe launched; portable exe replaced via temp script then relaunched).
+- **Last scan**: MainViewModel loads cached scan on startup and saves after each successful scan (%LOCALAPPDATA%\SafeSweep\last-scan.json); Scan/Refresh reruns a real scan.
 
 See `docs/task.md` for the exact pending checklist and known build errors.
+
+---
+
+## 9. v0.2.0 Approved UI Spec (Reference: `SafeSweep-UI-Mockup-v2.html`)
+
+Approved redesign targets for the next WPF UI pass (Task 2):
+
+- **Hide empty (`0 B`) and `Not found` items by default**; sort largest-first by default; provide a quiet `"Show empty / not found (N)"` toggle and friendly empty states.
+- **Hide empty categories** dynamically; show category size badges in the sidebar.
+- **Read-only storage card** in sidebar (replacing fake drive-selection filtering until multi-drive filtering is implemented in v0.3.0).
+- **Merge summary chips and tabs** into one clickable row of 3 tier cards (`Safe`, `Moderate`, `Risk`) that reflect the active category filter, plus Moderate/Risk guidance banners.
+- **5-column table** with Select-All header checkbox, 2-line Item cell (name + tag + reason/short path), Category pill, right-aligned Size (sorted numerically by `SizeBytes`), and clickable `Close <App>…` / `Run as Admin` pills.
+- **Simplified toolbar & status bar:** single `Scan`/`Rescan` button (becomes `Cancel` while running), `Clean Selected (size)` primary button disabled when 0 items checked, active highlight on theme switcher (`Light` / `Dark` / `Auto`), clean `v0.2.0` version text without commit hash, progress bar shown only when active, and neutral `Standard user` pill.
+- **True Dark Mode & inline banners:** dark Windows title bar (`DwmSetWindowAttribute`), themed menus/tabs/dialogs/inputs, and dismissible inline feedback banners replacing routine `MessageBox` popups.
+
+
+

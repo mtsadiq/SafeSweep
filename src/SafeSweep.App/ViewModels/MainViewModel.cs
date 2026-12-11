@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Text.Json;
 using SafeSweep.App.Services;
 using SafeSweep.Core.Models;
@@ -18,11 +17,24 @@ public sealed class CleanSummary
     public double FreedGb => FreedBytes / 1024d / 1024d / 1024d;
 }
 
+public sealed class CategoryItem
+{
+    public CategoryItem(string name, long sizeBytes)
+    {
+        Name = name;
+        SizeBytes = sizeBytes;
+    }
+
+    public string Name { get; }
+    public long SizeBytes { get; }
+    public string SizeText => ItemViewModel.FormatSize(SizeBytes);
+}
+
 public sealed class MainViewModel : ObservableObject
 {
     private static readonly string[] PreferredCategoryOrder =
     {
-        "AI / ML", "Dev Tools", "Browsers", "Windows System", "Communication", "Media", "Other"
+        "Windows System", "Dev Tools", "Browsers", "AI / ML", "Communication", "Media", "Other"
     };
 
     private readonly Scanner _scanner = new();
@@ -34,47 +46,65 @@ public sealed class MainViewModel : ObservableObject
         "SafeSweep", "last-scan.json");
 
     private DriveItem? _selectedDrive;
+    private CategoryItem? _selectedCategoryItem;
     private string _selectedCategory = "All categories";
+    private string _searchText = string.Empty;
+    private bool _showEmptyItems;
+    private CleanupTier _activeTier = CleanupTier.Safe;
+    private bool _sortSizeDescending = true;
     private string _statusText = "Ready";
     private double _progressValue;
     private bool _isScanning;
+    private bool _isCleaning;
 
     public MainViewModel()
     {
         _cleaner = new Cleaner(_scanner, _logger);
         IsAdmin = ElevationHelper.IsAdministrator();
 
-        foreach (var drive in DriveItem.Load())
-            Drives.Add(drive);
-        SelectedDrive = Drives.FirstOrDefault();
+        RefreshDrives();
 
-        SafeItems = new ObservableCollection<ItemViewModel>();
-        ModerateItems = new ObservableCollection<ItemViewModel>();
-        RiskItems = new ObservableCollection<ItemViewModel>();
-
-        BuildCategories();
+        ActiveItems = new ObservableCollection<ItemViewModel>();
+        CategoryItems = new ObservableCollection<CategoryItem>();
 
         _rules = TryLoadRules();
         LoadLastScan();
+        RebuildCategories();
+        RebuildActiveCollection();
+        RecomputeTotals();
     }
 
     public ObservableCollection<DriveItem> Drives { get; } = new();
     public ObservableCollection<ItemViewModel> Items { get; } = new();
-    public ObservableCollection<ItemViewModel> SafeItems { get; }
-    public ObservableCollection<ItemViewModel> ModerateItems { get; }
-    public ObservableCollection<ItemViewModel> RiskItems { get; }
-    public ObservableCollection<string> Categories { get; } = new();
+    public ObservableCollection<ItemViewModel> ActiveItems { get; }
+    public ObservableCollection<CategoryItem> CategoryItems { get; }
 
     public bool IsAdmin { get; }
     public string ElevationText => IsAdmin ? "Administrator" : "Standard user";
-    public string VersionText { get; } = "v" + (Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
-        ?? Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3)
-        ?? "0.1.0");
+    public string VersionText { get; } = "v" + UpdateService.GetCurrentVersion();
 
     public DriveItem? SelectedDrive
     {
         get => _selectedDrive;
         set => SetProperty(ref _selectedDrive, value);
+    }
+
+    public CategoryItem? SelectedCategoryItem
+    {
+        get => _selectedCategoryItem;
+        set
+        {
+            if (SetProperty(ref _selectedCategoryItem, value) && value != null)
+            {
+                if (!string.Equals(_selectedCategory, value.Name, StringComparison.Ordinal))
+                {
+                    _selectedCategory = value.Name;
+                    OnPropertyChanged(nameof(SelectedCategory));
+                    RebuildActiveCollection();
+                    RecomputeTotals();
+                }
+            }
+        }
     }
 
     public string SelectedCategory
@@ -83,9 +113,83 @@ public sealed class MainViewModel : ObservableObject
         set
         {
             if (SetProperty(ref _selectedCategory, value))
-                RebuildTierCollections();
+            {
+                var match = CategoryItems.FirstOrDefault(c => c.Name == value) ?? CategoryItems.FirstOrDefault();
+                if (_selectedCategoryItem != match)
+                {
+                    _selectedCategoryItem = match;
+                    OnPropertyChanged(nameof(SelectedCategoryItem));
+                }
+                RebuildActiveCollection();
+                RecomputeTotals();
+            }
         }
     }
+
+    public string SearchText
+    {
+        get => _searchText;
+        set
+        {
+            if (SetProperty(ref _searchText, value ?? string.Empty))
+            {
+                RebuildActiveCollection();
+                RecomputeTotals();
+                OnPropertyChanged(nameof(HasSearchText));
+            }
+        }
+    }
+
+    public bool HasSearchText => !string.IsNullOrWhiteSpace(SearchText);
+
+    public bool ShowEmptyItems
+    {
+        get => _showEmptyItems;
+        set
+        {
+            if (SetProperty(ref _showEmptyItems, value))
+            {
+                RebuildCategories();
+                RebuildActiveCollection();
+                RecomputeTotals();
+                OnPropertyChanged(nameof(CanShowEmptyQuick));
+                OnPropertyChanged(nameof(EmptyStateSubtitle));
+            }
+        }
+    }
+
+    public CleanupTier ActiveTier
+    {
+        get => _activeTier;
+        private set
+        {
+            if (SetProperty(ref _activeTier, value))
+            {
+                OnPropertyChanged(nameof(ActiveTierKey));
+                OnPropertyChanged(nameof(ShowTierGuidance));
+                OnPropertyChanged(nameof(TierGuidanceText));
+                RebuildActiveCollection();
+                RecomputeTotals();
+            }
+        }
+    }
+
+    public string ActiveTierKey => ActiveTier.ToKey();
+
+    public bool SortSizeDescending
+    {
+        get => _sortSizeDescending;
+        private set
+        {
+            if (SetProperty(ref _sortSizeDescending, value))
+            {
+                OnPropertyChanged(nameof(SizeSortHeaderText));
+                RebuildActiveCollection();
+            }
+        }
+    }
+
+    public string SizeSortHeaderText => SortSizeDescending ? "SIZE ↓" : "SIZE ↑";
 
     public string StatusText
     {
@@ -102,17 +206,115 @@ public sealed class MainViewModel : ObservableObject
     public bool IsScanning
     {
         get => _isScanning;
-        private set => SetProperty(ref _isScanning, value);
+        private set
+        {
+            if (SetProperty(ref _isScanning, value))
+            {
+                OnPropertyChanged(nameof(IsBusy));
+                OnPropertyChanged(nameof(CanClean));
+            }
+        }
     }
 
-    public string SafeTotalText => FormatTotal(CleanupTier.Safe);
-    public string ModerateTotalText => FormatTotal(CleanupTier.Moderate);
-    public string RiskTotalText => FormatTotal(CleanupTier.Risk);
-    public string SelectedTotalText => ItemViewModel.FormatSize(
-        Items.Where(i => i.IsChecked && i.IsSelectable).Sum(i => i.SizeBytes));
+    public bool IsCleaning
+    {
+        get => _isCleaning;
+        private set
+        {
+            if (SetProperty(ref _isCleaning, value))
+            {
+                OnPropertyChanged(nameof(IsBusy));
+                OnPropertyChanged(nameof(CanClean));
+            }
+        }
+    }
+
+    public bool IsBusy => IsScanning || IsCleaning;
+
+    public string SafeTotalText => FormatTierTotal(CleanupTier.Safe);
+    public string ModerateTotalText => FormatTierTotal(CleanupTier.Moderate);
+    public string RiskTotalText => FormatTierTotal(CleanupTier.Risk);
+    public string SafeCountText => FormatTierCount(CleanupTier.Safe);
+    public string ModerateCountText => FormatTierCount(CleanupTier.Moderate);
+    public string RiskCountText => FormatTierCount(CleanupTier.Risk);
+
+    public int EmptyItemsCount => Items.Count(i => i.Status != ItemStatus.Cleaned && i.SizeBytes <= 0);
+    public string EmptyItemsCountText => $"Show empty / not found ({EmptyItemsCount})";
+    public bool HasEmptyItems => EmptyItemsCount > 0;
+    public bool CanShowEmptyQuick => !ShowEmptyItems && HasEmptyItems;
+
+    public long SelectedBytes => Items.Where(i => i.Status != ItemStatus.Cleaned && i.IsChecked && i.IsSelectable).Sum(i => i.SizeBytes);
+    public string SelectedTotalText => ItemViewModel.FormatSize(SelectedBytes);
+    public bool HasSelectedItems => Items.Any(i => i.Status != ItemStatus.Cleaned && i.IsChecked && i.IsSelectable);
+    public bool CanClean => !IsBusy && HasSelectedItems;
+    public string CleanButtonText => HasSelectedItems ? $"Clean Selected ({SelectedTotalText})" : "Clean Selected";
+
+    public bool IsActiveListEmpty => ActiveItems.Count == 0;
+    public string EmptyStateTitle => Items.Count == 0
+        ? "Ready to scan your PC"
+        : $"You're all clear — nothing to clean in {ActiveTier.ToDisplay()}";
+
+    public string EmptyStateSubtitle => Items.Count == 0
+        ? "Click Scan to check your system for temporary files and safe-to-remove caches."
+        : (HasSearchText
+            ? "No items match your current filter. Try clearing the search box."
+            : (CanShowEmptyQuick
+                ? "Empty (0 B) and missing locations are hidden automatically to keep things tidy."
+                : "No items in this view."));
+
+    public bool ShowTierGuidance => ActiveTier == CleanupTier.Moderate || ActiveTier == CleanupTier.Risk;
+    public string TierGuidanceText => ActiveTier switch
+    {
+        CleanupTier.Moderate => "Moderate tier: Safe to delete, though these caches may take time or bandwidth to rebuild or re-download.",
+        CleanupTier.Risk => "Risk tier: High-impact or irreversible actions (such as Windows.old or System Restore Points). Requires typing CLEAN to confirm.",
+        _ => string.Empty
+    };
+
+    public bool? AllVisibleReadySelected
+    {
+        get
+        {
+            var ready = ActiveItems.Where(i => i.IsSelectable).ToList();
+            if (ready.Count == 0)
+                return false;
+            var checkedCount = ready.Count(i => i.IsChecked);
+            if (checkedCount == 0)
+                return false;
+            if (checkedCount == ready.Count)
+                return true;
+            return null;
+        }
+        set
+        {
+            ToggleSelectAllVisible(value == true);
+        }
+    }
 
     public IReadOnlyList<CatalogRule> Rules => _rules ??= TryLoadRules();
     public string LogPath => _logger.LogPath;
+
+    public void SetActiveTier(CleanupTier tier) => ActiveTier = tier;
+
+    public void ToggleSizeSort() => SortSizeDescending = !SortSizeDescending;
+
+    public void ClearSearch() => SearchText = string.Empty;
+
+    public void ToggleSelectAllVisible(bool selectAll)
+    {
+        foreach (var item in ActiveItems.Where(i => i.IsSelectable))
+            item.IsChecked = selectAll;
+        RecomputeTotals();
+    }
+
+    public void RefreshDrives()
+    {
+        var previousRoot = SelectedDrive?.Root;
+        Drives.Clear();
+        foreach (var drive in DriveItem.Load())
+            Drives.Add(drive);
+        SelectedDrive = Drives.FirstOrDefault(d => string.Equals(d.Root, previousRoot, StringComparison.OrdinalIgnoreCase))
+            ?? Drives.FirstOrDefault();
+    }
 
     private static IReadOnlyList<CatalogRule> TryLoadRules()
     {
@@ -126,19 +328,52 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    private void BuildCategories()
+    private void RebuildCategories()
     {
-        Categories.Clear();
-        Categories.Add("All categories");
-
-        var present = Rules.Select(r => r.Category).Distinct().ToList();
-        foreach (var category in PreferredCategoryOrder)
+        var catTotals = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in Items)
         {
-            if (present.Contains(category))
-                Categories.Add(category);
+            if (item.Status == ItemStatus.Cleaned)
+                continue;
+            if (!ShowEmptyItems && item.SizeBytes <= 0)
+                continue;
+
+            catTotals[item.Category] = catTotals.TryGetValue(item.Category, out var sum)
+                ? sum + item.SizeBytes
+                : item.SizeBytes;
         }
-        foreach (var extra in present.Where(c => !PreferredCategoryOrder.Contains(c)))
-            Categories.Add(extra);
+
+        // Before first scan (Items empty), show preferred categories from catalog rules with 0 B
+        if (Items.Count == 0)
+        {
+            foreach (var cat in Rules.Select(r => r.Category).Distinct())
+                catTotals.TryAdd(cat, 0);
+        }
+
+        var totalAll = catTotals.Values.Sum();
+        var next = new List<CategoryItem> { new("All categories", totalAll) };
+
+        foreach (var cat in PreferredCategoryOrder)
+        {
+            if (catTotals.TryGetValue(cat, out var bytes))
+                next.Add(new CategoryItem(cat, bytes));
+        }
+        foreach (var kv in catTotals.Where(k => !PreferredCategoryOrder.Contains(k.Key)).OrderBy(k => k.Key))
+            next.Add(new CategoryItem(kv.Key, kv.Value));
+
+        CategoryItems.Clear();
+        foreach (var c in next)
+            CategoryItems.Add(c);
+
+        if (!CategoryItems.Any(c => string.Equals(c.Name, _selectedCategory, StringComparison.OrdinalIgnoreCase)))
+        {
+            _selectedCategory = "All categories";
+            OnPropertyChanged(nameof(SelectedCategory));
+        }
+
+        _selectedCategoryItem = CategoryItems.FirstOrDefault(c =>
+            string.Equals(c.Name, _selectedCategory, StringComparison.OrdinalIgnoreCase)) ?? CategoryItems.FirstOrDefault();
+        OnPropertyChanged(nameof(SelectedCategoryItem));
     }
 
     public async Task ScanAsync(CancellationToken cancellationToken = default)
@@ -155,7 +390,8 @@ public sealed class MainViewModel : ObservableObject
             foreach (var item in Items)
                 item.SelectionChanged -= OnItemSelectionChanged;
             Items.Clear();
-            RebuildTierCollections();
+            RebuildCategories();
+            RebuildActiveCollection();
             RecomputeTotals();
 
             var rules = Rules;
@@ -193,9 +429,12 @@ public sealed class MainViewModel : ObservableObject
                 StatusText = $"Scanning… {done}/{rules.Count}";
             }
 
-            RebuildTierCollections();
+            RefreshDrives();
+            RebuildCategories();
+            RebuildActiveCollection();
             RecomputeTotals();
-            StatusText = $"Scan complete ({DateTime.Now:t})";
+            var cleanableCount = Items.Count(i => i.SizeBytes > 0);
+            StatusText = $"Scan complete ({DateTime.Now:t}) · {cleanableCount} cleanable items found";
             ProgressValue = 0;
             SaveLastScan();
         }
@@ -215,6 +454,8 @@ public sealed class MainViewModel : ObservableObject
                 : Array.Empty<string>();
             item.UpdateScan(scan);
             item.Evaluate(IsAdmin, running);
+            RebuildCategories();
+            RebuildActiveCollection();
             RecomputeTotals();
         }
         catch
@@ -224,7 +465,7 @@ public sealed class MainViewModel : ObservableObject
     }
 
     public IReadOnlyList<ItemViewModel> GetSelected()
-        => Items.Where(i => i.IsChecked && i.IsSelectable).ToList();
+        => Items.Where(i => i.Status != ItemStatus.Cleaned && i.IsChecked && i.IsSelectable).ToList();
 
     public async Task<CleanSummary> CleanAsync(IReadOnlyList<ItemViewModel> items, CancellationToken cancellationToken = default)
     {
@@ -232,99 +473,129 @@ public sealed class MainViewModel : ObservableObject
         if (items.Count == 0)
             return summary;
 
+        IsCleaning = true;
         StatusText = "Cleaning…";
         ProgressValue = 0;
         var index = 0;
 
-        foreach (var item in items)
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            if (item.Rule.NeedsAdmin && !IsAdmin)
+            foreach (var item in items)
             {
-                item.MarkSkipped();
-                summary.Skipped++;
-                continue;
-            }
+                cancellationToken.ThrowIfCancellationRequested();
 
-            if (item.RunningProcesses.Count > 0)
-            {
-                item.MarkSkipped();
-                summary.Skipped++;
-                continue;
-            }
-
-            try
-            {
-                var result = await Task.Run(
-                    () => _cleaner.Clean(item.Rule, item.Scan.ResolvedPaths, cancellationToken),
-                    cancellationToken);
-
-                summary.FreedBytes += result.FreedBytes;
-                summary.Errors.AddRange(result.Errors);
-
-                if (result.DeletedCount > 0 || result.FreedBytes > 0)
-                {
-                    item.MarkCleaned();
-                    summary.Cleaned++;
-                }
-                else
+                if (item.Rule.NeedsAdmin && !IsAdmin)
                 {
                     item.MarkSkipped();
                     summary.Skipped++;
+                    continue;
                 }
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                item.MarkSkipped();
-                summary.Skipped++;
-                summary.Errors.Add($"{item.Name}: {ex.Message}");
+
+                if (item.RunningProcesses.Count > 0)
+                {
+                    item.MarkSkipped();
+                    summary.Skipped++;
+                    continue;
+                }
+
+                try
+                {
+                    var result = await Task.Run(
+                        () => _cleaner.Clean(item.Rule, item.Scan.ResolvedPaths, cancellationToken),
+                        cancellationToken);
+
+                    summary.FreedBytes += result.FreedBytes;
+                    summary.Errors.AddRange(result.Errors);
+
+                    if (result.DeletedCount > 0 || result.FreedBytes > 0)
+                    {
+                        item.MarkCleaned();
+                        summary.Cleaned++;
+                    }
+                    else
+                    {
+                        item.MarkSkipped();
+                        summary.Skipped++;
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    item.MarkSkipped();
+                    summary.Skipped++;
+                    summary.Errors.Add($"{item.Name}: {ex.Message}");
+                }
+
+                index++;
+                ProgressValue = index * 100.0 / items.Count;
+                StatusText = $"Cleaning… {index}/{items.Count}";
             }
 
-            index++;
-            ProgressValue = index * 100.0 / items.Count;
-            StatusText = $"Cleaning… {index}/{items.Count}";
+            RefreshDrives();
+            RebuildCategories();
+            RebuildActiveCollection();
+            RecomputeTotals();
+            SaveLastScan();
+            StatusText = summary.FreedBytes > 0
+                ? $"Reclaimed {ItemViewModel.FormatSize(summary.FreedBytes)}"
+                : "Cleaning complete";
+            ProgressValue = 0;
+            return summary;
         }
-
-        RecomputeTotals();
-        StatusText = summary.FreedBytes > 0
-            ? $"Reclaimed {ItemViewModel.FormatSize(summary.FreedBytes)}"
-            : "Cleaning complete";
-        ProgressValue = 0;
-        return summary;
+        finally
+        {
+            IsCleaning = false;
+        }
     }
 
     private void OnItemSelectionChanged(object? sender, EventArgs e) => RecomputeTotals();
 
-    private void RebuildTierCollections()
+    private IEnumerable<ItemViewModel> QueryTierItems(CleanupTier tier)
     {
-        SafeItems.Clear();
-        ModerateItems.Clear();
-        RiskItems.Clear();
+        var q = SearchText.Trim();
+        var filterCat = SelectedCategory;
 
-        var filter = SelectedCategory;
-        foreach (var item in Items)
+        var filtered = Items.Where(item =>
         {
-            if (filter != "All categories" && item.Category != filter)
-                continue;
+            if (item.Status == ItemStatus.Cleaned)
+                return false;
+            if (item.Tier != tier)
+                return false;
+            if (filterCat != "All categories" && item.Category != filterCat)
+                return false;
+            if (!ShowEmptyItems && item.SizeBytes <= 0)
+                return false;
 
-            switch (item.Tier)
+            if (!string.IsNullOrEmpty(q))
             {
-                case CleanupTier.Safe:
-                    SafeItems.Add(item);
-                    break;
-                case CleanupTier.Moderate:
-                    ModerateItems.Add(item);
-                    break;
-                default:
-                    RiskItems.Add(item);
-                    break;
+                var matches = item.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
+                    || item.Category.Contains(q, StringComparison.OrdinalIgnoreCase)
+                    || item.Why.Contains(q, StringComparison.OrdinalIgnoreCase)
+                    || item.PathText.Contains(q, StringComparison.OrdinalIgnoreCase);
+                if (!matches)
+                    return false;
             }
-        }
+            return true;
+        });
+
+        return SortSizeDescending
+            ? filtered.OrderByDescending(i => i.SizeBytes).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase)
+            : filtered.OrderBy(i => i.SizeBytes).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private void RebuildActiveCollection()
+    {
+        ActiveItems.Clear();
+        foreach (var item in QueryTierItems(ActiveTier))
+            ActiveItems.Add(item);
+
+        OnPropertyChanged(nameof(IsActiveListEmpty));
+        OnPropertyChanged(nameof(EmptyStateTitle));
+        OnPropertyChanged(nameof(EmptyStateSubtitle));
+        OnPropertyChanged(nameof(AllVisibleReadySelected));
     }
 
     private void RecomputeTotals()
@@ -332,11 +603,29 @@ public sealed class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(SafeTotalText));
         OnPropertyChanged(nameof(ModerateTotalText));
         OnPropertyChanged(nameof(RiskTotalText));
+        OnPropertyChanged(nameof(SafeCountText));
+        OnPropertyChanged(nameof(ModerateCountText));
+        OnPropertyChanged(nameof(RiskCountText));
+        OnPropertyChanged(nameof(EmptyItemsCount));
+        OnPropertyChanged(nameof(EmptyItemsCountText));
+        OnPropertyChanged(nameof(HasEmptyItems));
+        OnPropertyChanged(nameof(CanShowEmptyQuick));
+        OnPropertyChanged(nameof(EmptyStateSubtitle));
         OnPropertyChanged(nameof(SelectedTotalText));
+        OnPropertyChanged(nameof(HasSelectedItems));
+        OnPropertyChanged(nameof(CanClean));
+        OnPropertyChanged(nameof(CleanButtonText));
+        OnPropertyChanged(nameof(AllVisibleReadySelected));
     }
 
-    private string FormatTotal(CleanupTier tier)
-        => ItemViewModel.FormatSize(Items.Where(i => i.Tier == tier).Sum(i => i.SizeBytes));
+    private string FormatTierTotal(CleanupTier tier)
+        => ItemViewModel.FormatSize(QueryTierItems(tier).Sum(i => i.SizeBytes));
+
+    private string FormatTierCount(CleanupTier tier)
+    {
+        var count = QueryTierItems(tier).Count();
+        return count == 1 ? "1 item" : $"{count} items";
+    }
 
     private sealed class ScanCacheEntry
     {
@@ -359,13 +648,15 @@ public sealed class MainViewModel : ObservableObject
             var data = new ScanCacheFile
             {
                 SavedUtc = DateTime.UtcNow,
-                Items = Items.Select(i => new ScanCacheEntry
-                {
-                    RuleId = i.Rule.Id,
-                    Bytes = i.Scan.Bytes,
-                    Exists = i.Scan.Exists,
-                    Paths = i.Scan.ResolvedPaths.ToList()
-                }).ToList()
+                Items = Items
+                    .Where(i => i.Status != ItemStatus.Cleaned)
+                    .Select(i => new ScanCacheEntry
+                    {
+                        RuleId = i.Rule.Id,
+                        Bytes = i.Scan.Bytes,
+                        Exists = i.Scan.Exists,
+                        Paths = i.Scan.ResolvedPaths.ToList()
+                    }).ToList()
             };
 
             Directory.CreateDirectory(Path.GetDirectoryName(ScanCachePath)!);
@@ -417,17 +708,18 @@ public sealed class MainViewModel : ObservableObject
                     Exists = cached.Exists,
                     ResolvedPaths = cached.Paths ?? new List<string>()
                 };
+                var running = rule.ProcessesToClose.Count > 0
+                    ? ProcessChecker.Running(rule.ProcessesToClose)
+                    : Array.Empty<string>();
                 var vm = new ItemViewModel(rule, scan);
                 vm.SelectionChanged += OnItemSelectionChanged;
-                vm.Evaluate(IsAdmin, Array.Empty<string>());
+                vm.Evaluate(IsAdmin, running);
                 Items.Add(vm);
             }
 
-            RebuildTierCollections();
-            RecomputeTotals();
             var when = data.SavedUtc.ToLocalTime();
             StatusText = Items.Count > 0
-                ? $"Showing last scan ({when:g}). Press Scan/Refresh to rescan."
+                ? $"Showing last scan ({when:g}). Press Rescan for live results."
                 : "Ready - press Scan to analyze";
         }
         catch

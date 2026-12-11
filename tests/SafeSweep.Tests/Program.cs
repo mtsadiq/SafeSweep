@@ -1,4 +1,4 @@
-﻿using SafeSweep.App.ViewModels;
+using SafeSweep.App.ViewModels;
 using SafeSweep.Core.Models;
 using SafeSweep.Core.Services;
 
@@ -15,7 +15,8 @@ internal static class Program
             ("PathGuard.Validate enforces roots and protected paths", TestValidate),
             ("CleanupTierParser parses/keys/displays", TestTierParser),
             ("CleanupActionParser parses all actions", TestActionParser),
-            ("CatalogLoader.LoadDefault loads 26 valid unique rules", TestCatalogLoadDefault),
+            ("CatalogLoader.LoadDefault loads 38 valid unique rules", TestCatalogLoadDefault),
+            ("Catalog safety regressions are fixed", TestCatalogSafetyRegressions),
             ("PathExpander.ExpandVariables expands ~ and %TEMP%", TestPathExpander),
             ("ItemViewModel.FormatSize boundaries", TestFormatSize),
         };
@@ -128,7 +129,7 @@ internal static class Program
     private static void TestCatalogLoadDefault()
     {
         var rules = CatalogLoader.LoadDefault();
-        Assert(rules.Count == 26, $"expected 26 rules, got {rules.Count}");
+        Assert(rules.Count == 38, $"expected 38 rules, got {rules.Count}");
 
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var rule in rules)
@@ -139,6 +140,33 @@ internal static class Program
             Assert(Enum.IsDefined(typeof(CleanupAction), rule.Action), $"invalid action for {rule.Id}");
             Assert(!string.IsNullOrWhiteSpace(rule.Why), $"missing why for {rule.Id}");
         }
+    }
+
+    private static void TestCatalogSafetyRegressions()
+    {
+        var rules = CatalogLoader.LoadDefault();
+        foreach (var rule in rules)
+        {
+            foreach (var p in rule.Paths)
+            {
+                Assert(!string.Equals(p, @"%LOCALAPPDATA%\Microsoft\WinGet", StringComparison.OrdinalIgnoreCase),
+                    "WinGet root path must not be targeted");
+                Assert(!string.Equals(p, @"%USERPROFILE%\.gemini\antigravity", StringComparison.OrdinalIgnoreCase),
+                    "Antigravity root path must not be targeted");
+            }
+        }
+
+        var winTemp = rules.FirstOrDefault(r => r.Id == "safe.temp.windows");
+        Assert(winTemp != null && winTemp.NeedsAdmin, "safe.temp.windows must require admin");
+
+        var recycle = rules.FirstOrDefault(r => r.Id == "safe.recyclebin");
+        Assert(recycle != null && recycle.Action == CleanupAction.RecycleBin, "safe.recyclebin must exist with RecycleBin action");
+
+        var winOld = rules.FirstOrDefault(r => r.Id == "risk.windowsold");
+        Assert(winOld != null && winOld.Tier == CleanupTier.Risk && winOld.NeedsAdmin,
+            "risk.windowsold must exist in Risk tier with NeedsAdmin");
+
+        var (_, _) = Scanner.QueryRecycleBin();
     }
 
     private static void TestPathExpander()

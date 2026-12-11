@@ -4,10 +4,23 @@ SafeSweep is a Windows desktop disk-cleanup tool (WPF, .NET 6) with a catalog-dr
 
 ## What it does
 
-- Catalog-driven rules (`id`, `tier`, `paths`, `action`, `why`, etc.) define what can be cleaned.
-- Three risk tiers: **Safe** (auto-selected, one confirmation), **Moderate** (confirmation), **Risk** (type `CLEAN` to confirm).
+- Catalog-driven rules (`id`, `tier`, `paths`, `action`, `why`, etc.) define what can be cleaned (38 curated rules covering Windows system caches, browsers, dev tools, and AI/ML models).
+- Unified risk-tier cards: **Safe** (auto-selected, one confirmation), **Moderate** (confirmation), **Risk** (type `CLEAN` to confirm).
+- Clean, clutter-free UI: hides empty (`0 B`) and missing items by default (with an optional toggle), sorts largest-first, and refreshes drive free space after cleaning.
 - Safety gates: allow-list roots from the catalog, protected-path blocking, running-process checks, admin gating, and an activity log.
-- Light/Dark/System theme, drive free-space display, per-category filtering.
+- Light/Dark/System theme with native dark title bar and dialogs, drive free-space meter, and per-category filtering.
+- Persists the last scan result locally so reopening the app shows previous results until you press Scan/Refresh.
+- Shows app version and supports **Help > Check for Updates** (downloads the latest GitHub release asset; portable build self-replaces/restarts, installer build launches Setup).
+
+## Download
+
+Windows only (WPF/Win32). Get the latest from [Releases](https://github.com/mtsadiq/SafeSweep/releases/latest):
+- `SafeSweep-Setup-win-x64.exe` - installer
+- `SafeSweep-win-x64-portable.zip` - portable (extract and run `SafeSweep.App.exe`)
+
+No macOS build.
+
+> **Windows SmartScreen note:** Because SafeSweep is currently distributed as an unsigned open-source build, Windows Defender SmartScreen may display *"Windows protected your PC"* on first launch. Click **More info → Run anyway**, or build directly from source using the commands below.
 
 ## Build / Run / Test
 
@@ -27,7 +40,7 @@ dotnet run --project tests/SafeSweep.Tests/SafeSweep.Tests.csproj
 ## Project layout
 
 - `src/SafeSweep.Core/` - UI-free logic: catalog models, path guard/expander, scanner, cleaner, process checks, logging.
-- `src/SafeSweep.App/` - WPF app (MVVM-lite): MainWindow, view models, themes, dialogs.
+- `src/SafeSweep.App/` - WPF app (MVVM-lite): MainWindow, view models, themes, dialogs, update service.
 - `tests/SafeSweep.Tests/` - small console test runner (no external test framework/NuGet).
 - `docs/` - `blueprint.md` (architecture/safety), `layout.md` (UI spec), `task.md` (status board).
 
@@ -64,6 +77,6 @@ Actions: `deleteContents`, `deleteFiles`, `deleteDir`, `command`, `recycleBin`, 
 ## Notes
 
 - Drives are currently informational (free-space widget); the scan evaluates the full catalog.
-- Windows only (WPF/Win32). No macOS build. Run as Administrator for rules marked 
-eedsAdmin.
-- Releases are built by GitHub Actions on version tags (*) and publish a portable zip and a Windows Setup .exe installer. The app shows its version and has a Help > Check for Updates action.
+- Run as Administrator for rules marked `needsAdmin`.
+- Releases are built by GitHub Actions on version tags (`v*`) and publish a Setup `.exe` installer and a portable zip.
+- Last scan cache: `%LOCALAPPDATA%\SafeSweep\last-scan.json`. Theme/logs also live under `%LOCALAPPDATA%\SafeSweep\`.

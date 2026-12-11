@@ -1,6 +1,9 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using SafeSweep.App.Services;
 using SafeSweep.App.ViewModels;
 using SafeSweep.Core.Models;
 
@@ -13,11 +16,17 @@ public partial class CleanConfirmDialog : Window
     public CleanConfirmDialog(IReadOnlyList<ItemViewModel> items)
     {
         InitializeComponent();
+        SourceInitialized += (_, _) => ThemeManager.ApplyWindowTitleBar(this);
 
-        var total = items.Sum(i => i.SizeBytes);
-        var highest = items.Any(i => i.Tier == CleanupTier.Risk)
+        var sorted = items
+            .OrderByDescending(i => i.Tier == CleanupTier.Risk ? 2 : i.Tier == CleanupTier.Moderate ? 1 : 0)
+            .ThenByDescending(i => i.SizeBytes)
+            .ToList();
+
+        var total = sorted.Sum(i => i.SizeBytes);
+        var highest = sorted.Any(i => i.Tier == CleanupTier.Risk)
             ? CleanupTier.Risk
-            : items.Any(i => i.Tier == CleanupTier.Moderate) ? CleanupTier.Moderate : CleanupTier.Safe;
+            : sorted.Any(i => i.Tier == CleanupTier.Moderate) ? CleanupTier.Moderate : CleanupTier.Safe;
 
         _requiresTyping = highest == CleanupTier.Risk;
 
@@ -32,17 +41,24 @@ public partial class CleanConfirmDialog : Window
                 "These items are safe to delete and will regenerate automatically."
         };
 
-        itemsList.ItemsSource = items;
+        itemsList.ItemsSource = sorted;
         totalText.Text = $"Total: {ItemViewModel.FormatSize(total)}";
 
         typePanel.Visibility = _requiresTyping ? Visibility.Visible : Visibility.Collapsed;
         confirmBtn.IsEnabled = !_requiresTyping;
+        confirmBtn.IsDefault = !_requiresTyping;
+
+        if (_requiresTyping)
+        {
+            confirmBtn.Style = (Style)FindResource("DialogDangerButton");
+            Loaded += (_, _) => typeBox.Focus();
+        }
     }
 
     private void TypeBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (_requiresTyping)
-            confirmBtn.IsEnabled = typeBox.Text.Trim() == "CLEAN";
+            confirmBtn.IsEnabled = string.Equals(typeBox.Text.Trim(), "CLEAN", StringComparison.OrdinalIgnoreCase);
     }
 
     private void Confirm_Click(object sender, RoutedEventArgs e) => DialogResult = true;

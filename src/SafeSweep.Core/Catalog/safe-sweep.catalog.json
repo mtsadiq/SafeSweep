@@ -19,10 +19,10 @@
       "name": "Windows Temp",
       "category": "Windows System",
       "tier": "safe",
-      "paths": ["C:\\Windows\\Temp"],
+      "paths": ["%WINDIR%\\Temp"],
       "action": "deleteContents",
       "processesToClose": [],
-      "needsAdmin": false,
+      "needsAdmin": true,
       "regenerates": true,
       "impact": "Rebuilt as needed; in-use files are skipped.",
       "why": "System temporary files; safe to delete."
@@ -39,6 +39,86 @@
       "regenerates": true,
       "impact": "Deleted files are purged permanently.",
       "why": "Files already deleted and waiting to be purged."
+    },
+    {
+      "id": "safe.deliveryopt",
+      "name": "Windows Delivery Optimization Cache",
+      "category": "Windows System",
+      "tier": "safe",
+      "paths": [
+        "%WINDIR%\\SoftwareDistribution\\DeliveryOptimization\\Cache",
+        "%WINDIR%\\ServiceProfiles\\NetworkService\\AppData\\Local\\Microsoft\\Windows\\DeliveryOptimization\\Cache"
+      ],
+      "action": "deleteContents",
+      "needsAdmin": true,
+      "regenerates": true,
+      "impact": "Windows re-downloads update chunks only if needed.",
+      "why": "Peer-to-peer Windows Update cache; safe to clear."
+    },
+    {
+      "id": "safe.dxshader",
+      "name": "DirectX & GPU Shader Cache",
+      "category": "Windows System",
+      "tier": "safe",
+      "paths": [
+        "%LOCALAPPDATA%\\D3DSCache",
+        "%LOCALAPPDATA%\\NVIDIA\\DXCache",
+        "%LOCALAPPDATA%\\NVIDIA\\GLCache",
+        "%LOCALAPPDATA%\\AMD\\DxCache",
+        "%LOCALAPPDATA%\\Intel\\ShaderCache"
+      ],
+      "action": "deleteContents",
+      "needsAdmin": false,
+      "regenerates": true,
+      "impact": "Apps and games recompile shaders on next launch.",
+      "why": "Compiled graphics shader cache; rebuilds automatically."
+    },
+    {
+      "id": "safe.wer",
+      "name": "Windows Error Reporting archives",
+      "category": "Windows System",
+      "tier": "safe",
+      "paths": [
+        "%LOCALAPPDATA%\\Microsoft\\Windows\\WER",
+        "%ProgramData%\\Microsoft\\Windows\\WER\\ReportArchive",
+        "%ProgramData%\\Microsoft\\Windows\\WER\\ReportQueue"
+      ],
+      "action": "deleteContents",
+      "needsAdmin": false,
+      "regenerates": true,
+      "impact": "Past crash report logs are removed.",
+      "why": "Archived Windows crash reports; no longer needed."
+    },
+    {
+      "id": "safe.memorydumps",
+      "name": "Windows Crash Memory Dumps",
+      "category": "Windows System",
+      "tier": "safe",
+      "paths": [
+        "%WINDIR%\\Minidump\\*.dmp",
+        "%WINDIR%\\MEMORY.DMP"
+      ],
+      "action": "deleteFiles",
+      "needsAdmin": true,
+      "regenerates": false,
+      "impact": "Diagnostic blue-screen memory dumps are removed.",
+      "why": "Old BSOD memory dump files; safe to remove."
+    },
+    {
+      "id": "safe.driver.installers",
+      "name": "Leftover GPU Driver Installers",
+      "category": "Windows System",
+      "tier": "safe",
+      "paths": [
+        "%SystemDrive%\\NVIDIA",
+        "%SystemDrive%\\AMD",
+        "%SystemDrive%\\Intel"
+      ],
+      "action": "deleteContents",
+      "needsAdmin": true,
+      "regenerates": false,
+      "impact": "Unpacked setup files are removed; installed drivers stay intact.",
+      "why": "Extracted driver installer folders left behind after setup."
     },
     {
       "id": "safe.crashdumps",
@@ -63,18 +143,6 @@
       "why": "Image thumbnail cache; safe to delete."
     },
     {
-      "id": "safe.logs.windows",
-      "name": "Windows Logs (old)",
-      "category": "Windows System",
-      "tier": "safe",
-      "paths": ["C:\\Windows\\Logs"],
-      "action": "deleteContents",
-      "needsAdmin": true,
-      "regenerates": true,
-      "impact": "Historical logs removed; new logs continue.",
-      "why": "Rotated log files; old ones are safe to remove."
-    },
-    {
       "id": "safe.cache.npm",
       "name": "npm cache",
       "category": "Dev Tools",
@@ -97,45 +165,92 @@
       "why": "Python package cache; safe to delete."
     },
     {
-      "id": "safe.cache.winget",
-      "name": "WinGet cache",
+      "id": "safe.cache.yarn",
+      "name": "Yarn & uv package caches",
       "category": "Dev Tools",
       "tier": "safe",
-      "paths": ["%LOCALAPPDATA%\\Microsoft\\WinGet"],
+      "paths": [
+        "%LOCALAPPDATA%\\Yarn\\Cache",
+        "%LOCALAPPDATA%\\uv\\cache"
+      ],
       "action": "deleteContents",
       "regenerates": true,
-      "impact": "Installer cache re-downloads when needed.",
-      "why": "Package installer cache; safe to delete."
+      "impact": "Packages re-download on next install.",
+      "why": "Disposable Yarn and uv package download caches."
+    },
+    {
+      "id": "safe.cache.winget",
+      "name": "WinGet temp cache",
+      "category": "Dev Tools",
+      "tier": "safe",
+      "paths": [
+        "%TEMP%\\WinGet",
+        "%LOCALAPPDATA%\\Packages\\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\\LocalCache"
+      ],
+      "action": "deleteContents",
+      "regenerates": true,
+      "impact": "Installer temp cache re-downloads when needed; installed WinGet apps remain untouched.",
+      "why": "WinGet temporary installer cache only; safe to delete."
     },
     {
       "id": "safe.cache.chrome",
-      "name": "Chrome cache",
+      "name": "Chrome cache (all profiles)",
       "category": "Browsers",
       "tier": "safe",
       "paths": [
-        "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\Cache",
-        "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\Code Cache"
+        "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\*\\Cache",
+        "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\*\\Code Cache",
+        "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\*\\GPUCache"
       ],
       "action": "deleteContents",
       "processesToClose": ["chrome"],
       "regenerates": true,
-      "impact": "Web pages reload slightly slower once.",
-      "why": "Cached web content; close Chrome to clean."
+      "impact": "Web pages reload slightly slower once; bookmarks and logins stay intact.",
+      "why": "Cached web content across Chrome profiles; close Chrome to clean."
     },
     {
       "id": "safe.cache.edge",
-      "name": "Edge cache",
+      "name": "Edge cache (all profiles)",
       "category": "Browsers",
       "tier": "safe",
       "paths": [
-        "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\Default\\Cache",
-        "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\Default\\Code Cache"
+        "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\*\\Cache",
+        "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\*\\Code Cache",
+        "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\*\\GPUCache"
       ],
       "action": "deleteContents",
       "processesToClose": ["msedge"],
       "regenerates": true,
+      "impact": "Web pages reload slightly slower once; bookmarks and logins stay intact.",
+      "why": "Cached web content across Edge profiles; close Edge to clean."
+    },
+    {
+      "id": "safe.cache.firefox",
+      "name": "Firefox cache",
+      "category": "Browsers",
+      "tier": "safe",
+      "paths": ["%LOCALAPPDATA%\\Mozilla\\Firefox\\Profiles\\*\\cache2"],
+      "action": "deleteContents",
+      "processesToClose": ["firefox"],
+      "regenerates": true,
       "impact": "Web pages reload slightly slower once.",
-      "why": "Cached web content; close Edge to clean."
+      "why": "Cached web content for Firefox; close Firefox to clean."
+    },
+    {
+      "id": "safe.cache.brave",
+      "name": "Brave cache (all profiles)",
+      "category": "Browsers",
+      "tier": "safe",
+      "paths": [
+        "%LOCALAPPDATA%\\BraveSoftware\\Brave-Browser\\User Data\\*\\Cache",
+        "%LOCALAPPDATA%\\BraveSoftware\\Brave-Browser\\User Data\\*\\Code Cache",
+        "%LOCALAPPDATA%\\BraveSoftware\\Brave-Browser\\User Data\\*\\GPUCache"
+      ],
+      "action": "deleteContents",
+      "processesToClose": ["brave"],
+      "regenerates": true,
+      "impact": "Web pages reload slightly slower once.",
+      "why": "Cached web content for Brave; close Brave to clean."
     },
     {
       "id": "safe.cache.gemini",
@@ -163,7 +278,93 @@
       "impact": "Editor rebuilds its cache on next launch.",
       "why": "Editor render cache; rebuilds on launch."
     },
+    {
+      "id": "safe.cache.discord",
+      "name": "Discord cache",
+      "category": "Communication",
+      "tier": "safe",
+      "paths": [
+        "%APPDATA%\\discord\\Cache",
+        "%APPDATA%\\discord\\Code Cache",
+        "%APPDATA%\\discord\\GPUCache"
+      ],
+      "action": "deleteContents",
+      "processesToClose": ["Discord"],
+      "regenerates": true,
+      "impact": "Images and media re-cache as you view channels.",
+      "why": "Disposable Discord media and UI cache."
+    },
+    {
+      "id": "safe.cache.teams",
+      "name": "Microsoft Teams cache",
+      "category": "Communication",
+      "tier": "safe",
+      "paths": [
+        "%LOCALAPPDATA%\\Packages\\MSTeams_8wekyb3d8bbwe\\LocalCache\\Microsoft\\MSTeams\\EBWebView\\Default\\Cache"
+      ],
+      "action": "deleteContents",
+      "processesToClose": ["ms-teams"],
+      "regenerates": true,
+      "impact": "Teams rebuilds web cache on next launch.",
+      "why": "Disposable Microsoft Teams web cache."
+    },
+    {
+      "id": "safe.cache.spotify",
+      "name": "Spotify cache",
+      "category": "Media",
+      "tier": "safe",
+      "paths": ["%LOCALAPPDATA%\\Spotify\\Storage"],
+      "action": "deleteContents",
+      "processesToClose": ["Spotify"],
+      "regenerates": true,
+      "impact": "Streamed audio cache rebuilds as you listen.",
+      "why": "Temporary streamed music cache."
+    },
 
+    {
+      "id": "mod.logs.windows",
+      "name": "Windows servicing logs (CBS / DISM)",
+      "category": "Windows System",
+      "tier": "moderate",
+      "paths": [
+        "%WINDIR%\\Logs\\CBS",
+        "%WINDIR%\\Logs\\DISM"
+      ],
+      "action": "deleteContents",
+      "needsAdmin": true,
+      "regenerates": true,
+      "impact": "Historical update/servicing logs are removed; new logs continue.",
+      "why": "Old CBS and DISM log files; safe unless actively troubleshooting updates."
+    },
+    {
+      "id": "mod.windowsupdate",
+      "name": "Windows Update download cache",
+      "category": "Windows System",
+      "tier": "moderate",
+      "paths": ["%WINDIR%\\SoftwareDistribution\\Download"],
+      "action": "deleteContents",
+      "preCommand": "net stop wuauserv & net stop bits",
+      "postCommand": "net start wuauserv & net start bits",
+      "needsAdmin": true,
+      "regenerates": true,
+      "impact": "Windows re-downloads update payloads if needed.",
+      "why": "Old update payloads; safe to remove."
+    },
+    {
+      "id": "mod.windowsupgrade",
+      "name": "Windows Upgrade temp files",
+      "category": "Windows System",
+      "tier": "moderate",
+      "paths": [
+        "%SystemDrive%\\$WINDOWS.~BT",
+        "%SystemDrive%\\$Windows.~WS"
+      ],
+      "action": "deleteContents",
+      "needsAdmin": true,
+      "regenerates": false,
+      "impact": "Leftover Windows feature-upgrade setup files are removed.",
+      "why": "Temporary Windows upgrade staging folders."
+    },
     {
       "id": "mod.gradle",
       "name": "Gradle build caches",
@@ -190,6 +391,17 @@
       "why": "Local dependency cache; regenerates."
     },
     {
+      "id": "mod.nuget",
+      "name": "NuGet package cache",
+      "category": "Dev Tools",
+      "tier": "moderate",
+      "paths": ["%USERPROFILE%\\.nuget\\packages"],
+      "action": "deleteContents",
+      "regenerates": true,
+      "impact": ".NET packages re-download on next restore.",
+      "why": "Local NuGet package cache; regenerates on build."
+    },
+    {
       "id": "mod.huggingface",
       "name": "Hugging Face cache",
       "category": "AI / ML",
@@ -201,57 +413,30 @@
       "why": "Model cache; safe but costs bandwidth to restore."
     },
     {
-      "id": "mod.antigravity",
-      "name": "Antigravity / Gemini agent data",
-      "category": "AI / ML",
-      "tier": "moderate",
-      "paths": [
-        "%USERPROFILE%\\.gemini\\antigravity",
-        "%USERPROFILE%\\.gemini\\antigravity-ide"
-      ],
-      "action": "deleteContents",
-      "regenerates": true,
-      "impact": "Agent workspace cache regenerates on next run.",
-      "why": "Agent cache; rebuilds automatically."
-    },
-    {
       "id": "mod.androidstudio",
       "name": "Android Studio caches",
       "category": "Dev Tools",
       "tier": "moderate",
       "paths": ["%LOCALAPPDATA%\\Google\\AndroidStudio*"],
       "action": "deleteContents",
+      "processesToClose": ["studio64"],
       "regenerates": true,
       "impact": "IDE re-indexes on next open.",
       "why": "IDE caches; rebuild on launch."
     },
-    {
-      "id": "mod.windowsupdate",
-      "name": "Windows Update download cache",
-      "category": "Windows System",
-      "tier": "moderate",
-      "paths": ["C:\\Windows\\SoftwareDistribution\\Download"],
-      "action": "deleteContents",
-      "preCommand": "net stop wuauserv & net stop bits",
-      "postCommand": "net start wuauserv & net start bits",
-      "needsAdmin": true,
-      "regenerates": true,
-      "impact": "Windows re-downloads update payloads if needed.",
-      "why": "Old update payloads; safe to remove."
-    },
-    {
-      "id": "mod.wsl",
-      "name": "WSL disk (Ubuntu)",
-      "category": "Dev Tools",
-      "tier": "moderate",
-      "paths": ["%LOCALAPPDATA%\\Packages\\CanonicalGroupLimited.Ubuntu_*\\LocalState\\ext4.vhdx"],
-      "action": "command",
-      "command": "wsl.exe --shutdown",
-      "regenerates": false,
-      "impact": "Shuts down WSL so the virtual disk can compact.",
-      "why": "WSL virtual disk; compaction reclaims free space inside it."
-    },
 
+    {
+      "id": "risk.windowsold",
+      "name": "Old Windows installation (Windows.old)",
+      "category": "Windows System",
+      "tier": "risk",
+      "paths": ["%SystemDrive%\\Windows.old"],
+      "action": "deleteContents",
+      "needsAdmin": true,
+      "regenerates": false,
+      "impact": "You cannot roll back to the previous Windows version after deletion.",
+      "why": "Previous Windows backup; large space savings but irreversible."
+    },
     {
       "id": "risk.ollama",
       "name": "Ollama models",
@@ -259,6 +444,7 @@
       "tier": "risk",
       "paths": ["%USERPROFILE%\\.ollama\\models"],
       "action": "deleteContents",
+      "processesToClose": ["ollama"],
       "regenerates": true,
       "impact": "Local LLM weights must be re-downloaded (GBs).",
       "why": "Large model files; deleting removes offline models."
@@ -270,6 +456,7 @@
       "tier": "risk",
       "paths": ["%LOCALAPPDATA%\\LM-Studio\\models"],
       "action": "deleteContents",
+      "processesToClose": ["LM Studio"],
       "regenerates": true,
       "impact": "Model files must be re-downloaded.",
       "why": "Large local model files; deleting removes them."
@@ -291,7 +478,7 @@
       "name": "WinSxS component cleanup (DISM)",
       "category": "Windows System",
       "tier": "risk",
-      "paths": ["C:\\Windows\\WinSxS"],
+      "paths": ["%WINDIR%\\WinSxS"],
       "action": "dismCleanup",
       "needsAdmin": true,
       "regenerates": false,
@@ -303,7 +490,7 @@
       "name": "Hibernation file",
       "category": "Windows System",
       "tier": "risk",
-      "paths": ["C:\\hiberfil.sys"],
+      "paths": ["%SystemDrive%\\hiberfil.sys"],
       "action": "powercfg",
       "needsAdmin": true,
       "regenerates": true,

@@ -2,12 +2,95 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="App running"
-        Width="486"
+        Width="496"
         SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
-        Background="{DynamicResource CardBg}">
+        Background="{DynamicResource CardBg}"
+        Foreground="{DynamicResource TextPrimary}">
+    <Window.Resources>
+        <Style x:Key="DialogButton" TargetType="Button">
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Padding" Value="13,0" />
+            <Setter Property="Background" Value="{DynamicResource PanelBg}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Border1}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource HoverBg}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DialogPrimaryButton" TargetType="Button" BasedOn="{StaticResource DialogButton}">
+            <Setter Property="Background" Value="{DynamicResource Accent}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentText}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="8"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource AccentHover}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DialogDangerButton" TargetType="Button" BasedOn="{StaticResource DialogButton}">
+            <Setter Property="Background" Value="{DynamicResource DangerBg}" />
+            <Setter Property="Foreground" Value="{DynamicResource DangerText}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="8"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource DangerHover}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
     <StackPanel Margin="22">
         <StackPanel Orientation="Horizontal">
             <Border Width="40" Height="40" CornerRadius="10" Background="{DynamicResource RunningBg}"
@@ -16,9 +99,9 @@
                            Foreground="{DynamicResource ModerateColor}"
                            HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
-            <StackPanel>
+            <StackPanel Width="395">
                 <TextBlock x:Name="titleText" FontSize="15" FontWeight="Bold"
-                           Foreground="{DynamicResource TextPrimary}" />
+                           Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap" />
                 <TextBlock x:Name="subText" Margin="0,4,0,0" TextWrapping="Wrap"
                            FontSize="12.5" Foreground="{DynamicResource TextSecondary}" />
             </StackPanel>
@@ -36,13 +119,12 @@
                    Foreground="{DynamicResource RiskColor}" Visibility="Collapsed" />
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
-            <Button x:Name="cancelBtn" Content="Cancel" MinWidth="84" Height="34" Margin="0,0,8,0"
-                    Click="Cancel_Click" />
-            <Button x:Name="checkBtn" Content="I closed it — check again" MinWidth="150" Height="34" Margin="0,0,8,0"
-                    Click="Check_Click" />
-            <Button x:Name="forceBtn" Content="Force close" MinWidth="110" Height="34"
-                    Background="{DynamicResource RiskColor}" Foreground="White" BorderThickness="0"
-                    Click="Force_Click" />
+            <Button x:Name="cancelBtn" Content="Cancel" Style="{StaticResource DialogButton}"
+                    IsCancel="True" MinWidth="78" Margin="0,0,8,0" Click="Cancel_Click" />
+            <Button x:Name="forceBtn" Content="Force close" Style="{StaticResource DialogDangerButton}"
+                    MinWidth="104" Margin="0,0,8,0" Click="Force_Click" />
+            <Button x:Name="checkBtn" Content="I closed it — check again" Style="{StaticResource DialogPrimaryButton}"
+                    IsDefault="True" MinWidth="166" Click="Check_Click" />
         </StackPanel>
     </StackPanel>
 </Window>

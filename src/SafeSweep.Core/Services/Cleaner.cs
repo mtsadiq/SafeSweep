@@ -39,16 +39,25 @@ public sealed class Cleaner
                     EmptyRecycleBin(result);
                     break;
                 case CleanupAction.Command:
-                    if (!string.IsNullOrWhiteSpace(rule.Command))
-                        RunShell(rule.Command!);
-                    result.FreedBytes = EstimateBytes(resolvedPaths, cancellationToken);
+                    var beforeCmd = EstimateBytes(resolvedPaths, cancellationToken);
+                    var cmdOk = !string.IsNullOrWhiteSpace(rule.Command)
+                        && RunProcess("cmd.exe", "/c " + rule.Command!, result);
+                    var afterCmd = EstimateBytes(resolvedPaths, cancellationToken);
+                    result.FreedBytes = Math.Max(0, beforeCmd - afterCmd);
+                    if (cmdOk && result.Errors.Count == 0)
+                        result.DeletedCount++;
                     break;
                 case CleanupAction.DismCleanup:
-                    RunProcess("dism.exe", "/Online /Cleanup-Image /StartComponentCleanup /ResetBase", result);
+                    if (RunProcess("dism.exe", "/Online /Cleanup-Image /StartComponentCleanup /ResetBase", result))
+                        result.DeletedCount++;
                     break;
                 case CleanupAction.Powercfg:
-                    result.FreedBytes = EstimateBytes(resolvedPaths, cancellationToken);
-                    RunProcess("powercfg.exe", "/h off", result);
+                    var beforePower = EstimateBytes(resolvedPaths, cancellationToken);
+                    if (RunProcess("powercfg.exe", "/h off", result))
+                    {
+                        result.FreedBytes = beforePower;
+                        result.DeletedCount++;
+                    }
                     break;
             }
         }
@@ -225,7 +234,7 @@ public sealed class Cleaner
         }
     }
 
-    private void RunProcess(string fileName, string arguments, CleanResult result)
+    private bool RunProcess(string fileName, string arguments, CleanResult result)
     {
         try
         {
@@ -237,11 +246,27 @@ public sealed class Cleaner
                 CreateNoWindow = true
             };
             using var process = Process.Start(psi);
-            process?.WaitForExit(600000);
+            if (process == null)
+            {
+                result.Errors.Add($"{fileName}: failed to start.");
+                return false;
+            }
+            if (!process.WaitForExit(600000))
+            {
+                result.Errors.Add($"{fileName}: timed out.");
+                return false;
+            }
+            if (process.ExitCode != 0)
+            {
+                result.Errors.Add($"{fileName} {arguments}: exited with code {process.ExitCode}.");
+                return false;
+            }
+            return true;
         }
         catch (Exception ex)
         {
             result.Errors.Add($"{fileName} {arguments}: {ex.Message}");
+            return false;
         }
     }
 
@@ -277,17 +302,7 @@ public sealed class Cleaner
 
     private long MeasureRecycleBin()
     {
-        var total = 0L;
-        foreach (var drive in DriveInfo.GetDrives())
-        {
-            try
-            {
-                var bin = Path.Combine(drive.RootDirectory.FullName, "$Recycle.Bin");
-                if (Directory.Exists(bin))
-                    total += _scanner.DirectorySize(bin);
-            }
-            catch { }
-        }
-        return total;
+        var (bytes, _) = Scanner.QueryRecycleBin();
+        return bytes;
     }
 }

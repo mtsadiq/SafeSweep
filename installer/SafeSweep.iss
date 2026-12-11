@@ -1,5 +1,5 @@
 #ifndef AppVersion
-#define AppVersion "0.1.1"
+#define AppVersion "0.2.0"
 #endif
 #define AppName "SafeSweep"
 #define AppPublisher "SafeSweep"
@@ -20,6 +20,10 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesInstallIn64BitMode=x64
 PrivilegesRequired=lowest
+CloseApplications=yes
+RestartApplications=yes
+SetupIconFile=..\src\SafeSweep.App\Assets\SafeSweep.ico
+UninstallDisplayIcon={app}\{#AppExeName}
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"

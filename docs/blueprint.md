@@ -18,21 +18,24 @@ them grouped by a **risk tier** so the user can decide what to remove.
 
 Core principles:
 
-- **Catalog-driven** — every cleanable location is a JSON rule. Adding a location
+- **Catalog-driven** - every cleanable location is a JSON rule. Adding a location
   is a data change, not a code change.
-- **Safety first** — size is shown before anything is deleted; deletion is gated
+- **Safety first** - size is shown before anything is deleted; deletion is gated
   by path validation, tier confirmation, and running-process checks.
-- **Transparency** — each row explains *why* it is safe and *what* regenerates.
-- **No surprises** — Safe items are one-confirm; Moderate gets a confirm dialog;
-  Risk requires typing `CLEAN`.
+- **Transparency** - each row explains *why* it is safe and *what* regenerates.
+- **No surprises** - Safe items are one-confirm; Moderate gets a confirm dialog;
+  Risk requires typing CLEAN.
+- **Persistent last scan** - scan results are cached locally so reopening shows the
+  previous scan until the user presses Scan/Refresh.
+- **Updatable** - app shows version and can check/download the latest GitHub release.
 
 ### Non-goals (current scope)
 
 - No full-disk junk scanner / heuristics engine.
 - No custom user rules editor (catalog is embedded and edited at build time).
-- No per-drive catalog filtering yet — drives only drive the free-space widget;
+- No per-drive catalog filtering yet - drives only drive the free-space widget;
   scans currently evaluate the full catalog.
-- No installer, auto-update, localization, code signing, or telemetry.
+- No macOS/Linux build (WPF/Win32). No telemetry.
 - Not cross-platform; Windows-only (WPF + Win32 shell APIs).
 
 ---
@@ -95,7 +98,7 @@ lives in Core. The App only orchestrates and renders.
 | `Services/ProcessChecker.cs` | `IsRunning`, `Running`, `ForceClose` |
 | `Services/ActivityLogger.cs` | Appends to `%LOCALAPPDATA%\SafeSweep\logs\activity.log`; exposes `LogPath` |
 | `Services/CatalogLoader.cs` | Loads embedded `safe-sweep.catalog.json` (`LoadDefault`), plus `LoadFromFile` / `LoadFromJson` |
-| `Catalog/safe-sweep.catalog.json` | Embedded catalog, 26 seed rules |
+| `Catalog/safe-sweep.catalog.json` | Embedded catalog, 38 rules |
 
 ### App files
 
@@ -103,14 +106,15 @@ lives in Core. The App only orchestrates and renders.
 | --- | --- |
 | `App.xaml` / `App.xaml.cs` | Merges `Themes/Light.xaml`; on startup loads theme + starts system-theme watch |
 | `MainWindow.xaml` | Full UI (menu, toolbar, sidebar, chips, 3 DataGrid tabs, status bar) |
-| `MainWindow.xaml.cs` | **NOT IMPLEMENTED YET** — default template; must wire handlers + grid columns |
+| `MainWindow.xaml.cs` | Code-behind: wires DataGrid columns, scan/clean/theme handlers, running-row dialog, update check, log open |
 | `Themes/Light.xaml`, `Themes/Dark.xaml` | Resource dictionaries with 28 brush keys |
 | `Services/ThemeManager.cs` | `ThemeMode` Light/Dark/System; `Apply`, `Load`, `Save`, `WatchSystem` |
 | `Services/ElevationHelper.cs` | `IsAdministrator`, `RelaunchElevated` (UAC `runas`) |
+| `Services/UpdateService.cs` | Checks GitHub latest release, downloads asset, launches installer / applies portable update |
 | `ViewModels/ObservableObject.cs` | Minimal `INotifyPropertyChanged` base |
 | `ViewModels/ItemViewModel.cs` | Row VM: status, selection, size/format, evaluate/mark methods |
 | `ViewModels/DriveItem.cs` | Drive info for sidebar + free-space widget |
-| `ViewModels/MainViewModel.cs` | Orchestration: rules, drives, categories, scan, clean, totals |
+| `ViewModels/MainViewModel.cs` | Orchestration: rules, drives, categories, scan, clean, totals, last-scan cache, version |
 | `RunningAppDialog.xaml(.cs)` | "App is running" dialog: cancel / re-check / force close |
 | `CleanConfirmDialog.xaml(.cs)` | Cleanup confirmation; Risk tier requires typing `CLEAN` |
 
@@ -120,15 +124,16 @@ lives in Core. The App only orchestrates and renders.
 
 ### Startup
 
-1. `App.OnStartup` → `ThemeManager.Load()` (applies saved Light/Dark/System) →
+1. `App.OnStartup` -> `ThemeManager.Load()` (applies saved Light/Dark/System) ->
    `ThemeManager.WatchSystem()` (re-applies when OS theme changes in System mode).
-2. `MainWindow` is created (`StartupUri="MainWindow.xaml"`). **Note:** the
-   code-behind must construct `MainViewModel`, set `DataContext`, and inject the
-   DataGrid columns (see `docs/layout.md` §5 and `docs/task.md`).
+2. `MainWindow` ctor constructs `MainViewModel`, sets `DataContext`, and injects
+   DataGrid columns (`ConfigureGrid` per grid).
 3. `MainViewModel` ctor:
    - loads fixed drives via `DriveItem.Load()`, selects the first,
    - builds category list from rule categories (preferred order),
-   - loads rules via `CatalogLoader.LoadDefault()` (embedded JSON).
+   - loads rules via `CatalogLoader.LoadDefault()` (embedded JSON),
+   - loads last scan cache (`%LOCALAPPDATA%\SafeSweep\last-scan.json`) if present,
+     so previous results show until Scan/Refresh.
 
 ### Scan
 
@@ -245,10 +250,13 @@ Each rule:
 | `dismCleanup` | `dism.exe /Online /Cleanup-Image /StartComponentCleanup /ResetBase` |
 | `powercfg` | `powercfg.exe /h off` (disables hibernation) |
 
-Seed catalog (26 rules): 13 Safe, 7 Moderate, 6 Risk across categories
-`Windows System`, `Dev Tools`, `Browsers`, `AI / ML`, `Communication`.
-Edit this file to add/adjust rules, but note it is **embedded**, so a rebuild is
-required for changes to take effect in the app.
+Catalog (38 rules): 23 Safe, 8 Moderate, 7 Risk across categories
+`Windows System`, `Dev Tools`, `Browsers`, `AI / ML`, `Communication`, `Media`.
+Recycle Bin uses `SHQueryRecycleBin` to measure all local drives' Recycle Bins;
+System Restore Points uses `vssadmin list shadowstorage` (with elevation fallback
+so standard users see `Needs admin`). Edit this file to add/adjust rules, but
+note it is **embedded**, so a rebuild is required for changes to take effect in
+the app.
 
 ---
 
@@ -267,7 +275,7 @@ required for changes to take effect in the app.
 
 ## 8. Build, run, test
 
-Run from the repo root (`D:\00_Projects\WinClean\SafeSweep`):
+Run from the repo root (`D:\00_Projects\SoftSweep\SafeSweep`):
 
 ```powershell
 dotnet build SafeSweep.sln
@@ -275,12 +283,13 @@ dotnet build SafeSweep.sln
 # Run the WPF app (Windows only)
 dotnet run --project src/SafeSweep.App/SafeSweep.App.csproj
 
-# Run the dependency-free test runner (once tests are implemented)
+# Run the dependency-free test runner
 dotnet run --project tests/SafeSweep.Tests/SafeSweep.Tests.csproj
 ```
 
-Current build state and the exact failure to fix next are tracked in
-`docs/task.md`.
+Releases: GitHub Actions builds on `v*` tags and publishes `SafeSweep-Setup-win-x64.exe` (installer) and `SafeSweep-win-x64-portable.zip`.
+
+Current build state and remaining work are tracked in `docs/task.md`.
 
 ---
 
@@ -316,3 +325,21 @@ Current build state and the exact failure to fix next are tracked in
 1. Add a member to `CleanupAction` and a case in `CleanupActionParser`.
 2. Implement handling in `Cleaner.Clean` (must use `PathGuard` for any deletion).
 3. Map it in the catalog JSON and document it in §6.
+
+---
+
+## 11. Roadmap (v0.2.0 – v0.4.0)
+
+- **v0.2.0 (Core Polish & v2 UI):**
+  - Safety/scanner fixes (WinGet cache-only, removed blanket Antigravity/WSL rules, Recycle Bin & Shadow Copy measurement, all browser profiles, expanded `C:` drive rules).
+  - v2 WPF UI redesign (hide `0 B` / `Not found` items by default, unified tier cards, 5-column table, true Dark Mode, inline feedback banners, drive meter refresh).
+  - Fix Inno Setup vs `UpdateService` detection for per-user `%LOCALAPPDATA%\Programs` installs and ship `v0.2.0` via GitHub Releases.
+- **v0.3.0 (Multi-Drive & Apps):**
+  - Large Files & Folders Finder across local drives (`C:`, `D:`, `E:`), ignoring virtual cloud mounts.
+  - Installed App Uninstaller (sorted by size) + Startup Manager.
+- **v0.4.0 (Safe Orphan Registry):**
+  - Safe Orphan Registry Cleaner covering ghost uninstall entries, dead startup items, broken App Paths, and MUI cache, with automatic `.reg` backup and one-click restore.
+
+
+
+

@@ -60,7 +60,7 @@ public static class UpdateService
         string assetName = string.Empty;
         if (root.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
         {
-            bool installed = IsInstalledInProgramFiles();
+            bool installed = IsInstalledViaSetup();
             string? setupUrl = null; string? setupName = null;
             string? zipUrl = null; string? zipName = null;
             string? exeUrl = null; string? exeName = null;
@@ -97,13 +97,22 @@ public static class UpdateService
         };
     }
 
-    private static bool IsInstalledInProgramFiles()
+    private static bool IsInstalledViaSetup()
     {
-        var path = (Environment.ProcessPath ?? string.Empty);
+        var path = Environment.ProcessPath ?? string.Empty;
+        var dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(dir) && File.Exists(Path.Combine(dir, "unins000.exe")))
+            return true;
+
         var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         var pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+        var localPrograms = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Programs");
+
         return (!string.IsNullOrEmpty(pf) && path.StartsWith(pf, StringComparison.OrdinalIgnoreCase))
-            || (!string.IsNullOrEmpty(pf86) && path.StartsWith(pf86, StringComparison.OrdinalIgnoreCase));
+            || (!string.IsNullOrEmpty(pf86) && path.StartsWith(pf86, StringComparison.OrdinalIgnoreCase))
+            || (!string.IsNullOrEmpty(localPrograms) && path.StartsWith(localPrograms, StringComparison.OrdinalIgnoreCase));
     }
 
     public static async Task<string> DownloadUpdateAsync(UpdateInfo update, CancellationToken cancellationToken = default)

@@ -1,13 +1,13 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Media;
 using SafeSweep.App.Services;
 using SafeSweep.App.ViewModels;
+using SafeSweep.Core.Models;
 
 namespace SafeSweep.App
 {
@@ -22,84 +22,29 @@ namespace SafeSweep.App
             _vm = new MainViewModel();
             DataContext = _vm;
 
-            ConfigureGrid(safeGrid);
-            ConfigureGrid(moderateGrid);
-            ConfigureGrid(riskGrid);
+            SourceInitialized += (_, _) => ThemeManager.ApplyWindowTitleBar(this);
+            ThemeManager.ThemeChanged += OnThemeChanged;
+            Closed += (_, _) => ThemeManager.ThemeChanged -= OnThemeChanged;
+
+            UpdateThemeButtons();
+            UpdateScanButtonState(false);
         }
 
-        private void ConfigureGrid(DataGrid grid)
+        private void OnThemeChanged(object? sender, EventArgs e)
         {
-            grid.Columns.Clear();
+            UpdateThemeButtons();
+        }
 
-            var check = new DataGridTemplateColumn
-            {
-                Width = new DataGridLength(40),
-                CellTemplate = (DataTemplate)FindResource("CheckTemplate")
-            };
+        private void UpdateThemeButtons()
+        {
+            themeLight.Tag = ThemeManager.Current == ThemeMode.Light ? "Active" : null;
+            themeDark.Tag = ThemeManager.Current == ThemeMode.Dark ? "Active" : null;
+            themeSystem.Tag = ThemeManager.Current == ThemeMode.System ? "Active" : null;
+        }
 
-            var name = new DataGridTextColumn
-            {
-                Header = "Name",
-                Width = new DataGridLength(1.3, DataGridLengthUnitType.Star),
-                Binding = new System.Windows.Data.Binding("Name"),
-                ElementStyle = (Style)FindResource("CellName"),
-                IsReadOnly = true
-            };
-
-            var category = new DataGridTemplateColumn
-            {
-                Header = "Category",
-                Width = new DataGridLength(118),
-                CellTemplate = (DataTemplate)FindResource("CategoryTemplate")
-            };
-
-            var location = new DataGridTemplateColumn
-            {
-                Header = "Location",
-                Width = new DataGridLength(1.7, DataGridLengthUnitType.Star),
-                CellTemplate = (DataTemplate)FindResource("PathCellTemplate")
-            };
-
-            var size = new DataGridTextColumn
-            {
-                Header = "Size",
-                Width = new DataGridLength(84),
-                Binding = new System.Windows.Data.Binding("SizeText"),
-                ElementStyle = (Style)FindResource("CellSize"),
-                IsReadOnly = true
-            };
-
-            var regenerates = new DataGridTextColumn
-            {
-                Header = "Regenerates",
-                Width = new DataGridLength(96),
-                Binding = new System.Windows.Data.Binding("RegeneratesText"),
-                ElementStyle = (Style)FindResource("CellMuted"),
-                IsReadOnly = true
-            };
-
-            var why = new DataGridTemplateColumn
-            {
-                Header = "Why it's safe",
-                Width = new DataGridLength(1.3, DataGridLengthUnitType.Star),
-                CellTemplate = (DataTemplate)FindResource("WhyCellTemplate")
-            };
-
-            var status = new DataGridTemplateColumn
-            {
-                Header = "Status",
-                Width = new DataGridLength(130),
-                CellTemplate = (DataTemplate)FindResource("StatusTemplate")
-            };
-
-            grid.Columns.Add(check);
-            grid.Columns.Add(name);
-            grid.Columns.Add(category);
-            grid.Columns.Add(location);
-            grid.Columns.Add(size);
-            grid.Columns.Add(regenerates);
-            grid.Columns.Add(why);
-            grid.Columns.Add(status);
+        private void UpdateScanButtonState(bool scanning)
+        {
+            scanBtnText.Text = scanning ? "Cancel" : (_vm.Items.Count > 0 ? "Rescan" : "Scan");
         }
 
         private void Exit_Click(object sender, RoutedEventArgs e)
@@ -112,6 +57,16 @@ namespace SafeSweep.App
             await RunScanAsync();
         }
 
+        private async void ScanOrCancel_Click(object sender, RoutedEventArgs e)
+        {
+            if (_scanCts != null)
+            {
+                _scanCts.Cancel();
+                return;
+            }
+            await RunScanAsync();
+        }
+
         private void CancelScan_Click(object sender, RoutedEventArgs e)
         {
             _scanCts?.Cancel();
@@ -121,11 +76,7 @@ namespace SafeSweep.App
         {
             var selected = _vm.GetSelected();
             if (selected.Count == 0)
-            {
-                MessageBox.Show(this, "Select one or more Ready items to clean.", "SafeSweep",
-                    MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
-            }
 
             var confirm = new CleanConfirmDialog(selected)
             {
@@ -142,6 +93,38 @@ namespace SafeSweep.App
             ElevationHelper.RelaunchElevated();
             Close();
         }
+
+        private void ElevateRow_Click(object sender, RoutedEventArgs e)
+        {
+            ElevationHelper.RelaunchElevated();
+            Close();
+        }
+
+        private async void CloseApp_Click(object sender, RoutedEventArgs e)
+        {
+            if ((sender as FrameworkElement)?.DataContext is not ItemViewModel item)
+                return;
+
+            var dialog = new RunningAppDialog(item.RunningProcesses)
+            {
+                Owner = this
+            };
+            if (dialog.ShowDialog() == true)
+            {
+                item.MarkClosed();
+                await _vm.RefreshItemAsync(item);
+            }
+        }
+
+        private void SafeTier_Click(object sender, RoutedEventArgs e) => _vm.SetActiveTier(CleanupTier.Safe);
+        private void ModerateTier_Click(object sender, RoutedEventArgs e) => _vm.SetActiveTier(CleanupTier.Moderate);
+        private void RiskTier_Click(object sender, RoutedEventArgs e) => _vm.SetActiveTier(CleanupTier.Risk);
+
+        private void SizeSort_Click(object sender, RoutedEventArgs e) => _vm.ToggleSizeSort();
+
+        private void ClearSearch_Click(object sender, RoutedEventArgs e) => _vm.ClearSearch();
+
+        private void ShowEmptyQuick_Click(object sender, RoutedEventArgs e) => _vm.ShowEmptyItems = true;
 
         private void SafetyGuide_Click(object sender, RoutedEventArgs e)
         {
@@ -167,15 +150,14 @@ namespace SafeSweep.App
         private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
         {
             updateLink.IsEnabled = false;
-            var old = updateLink.Text;
-            updateLink.Text = "Checking...";
+            var old = updateLink.Content;
+            updateLink.Content = "Checking…";
             try
             {
                 var update = await UpdateService.CheckForUpdateAsync();
                 if (update == null)
                 {
-                    MessageBox.Show(this, $"You are up to date ({_vm.VersionText}).", "SafeSweep",
-                        MessageBoxButton.OK, MessageBoxImage.Information);
+                    ShowBanner($"You are running the latest version ({_vm.VersionText}).", isSuccess: false, showLog: false);
                     return;
                 }
 
@@ -194,7 +176,7 @@ namespace SafeSweep.App
                     return;
                 }
 
-                updateLink.Text = "Downloading...";
+                updateLink.Content = "Downloading…";
                 var newExe = await UpdateService.DownloadUpdateAsync(update);
                 UpdateService.LaunchUpdaterAndExit(newExe);
                 Close();
@@ -206,7 +188,7 @@ namespace SafeSweep.App
             }
             finally
             {
-                updateLink.Text = old;
+                updateLink.Content = old;
                 updateLink.IsEnabled = true;
             }
         }
@@ -229,35 +211,18 @@ namespace SafeSweep.App
             ThemeManager.Save(ThemeMode.System);
         }
 
-        private async void CleanupGrid_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-        {
-            var row = FindAncestor<DataGridRow>((DependencyObject)e.OriginalSource);
-            if (row?.Item is not ItemViewModel item)
-                return;
-            if (item.StatusKey != "running")
-                return;
+        private void ViewLogButton_Click(object sender, RoutedEventArgs e) => OpenLogFile();
 
-            e.Handled = true;
-            var dialog = new RunningAppDialog(item.RunningProcesses)
-            {
-                Owner = this
-            };
-            if (dialog.ShowDialog() == true)
-            {
-                item.MarkClosed();
-                await _vm.RefreshItemAsync(item);
-            }
-        }
+        private void ViewLogMenu_Click(object sender, RoutedEventArgs e) => OpenLogFile();
 
-        private void ViewLog_Click(object sender, MouseButtonEventArgs e)
+        private void OpenLogFile()
         {
             var path = _vm.LogPath;
             try
             {
                 if (!System.IO.File.Exists(path))
                 {
-                    MessageBox.Show(this, "No log file yet. Run a scan or clean first.", "SafeSweep",
-                        MessageBoxButton.OK, MessageBoxImage.Information);
+                    ShowBanner("No activity log yet. Clean at least one item to generate a log.", isSuccess: false, showLog: false);
                     return;
                 }
 
@@ -270,13 +235,27 @@ namespace SafeSweep.App
             }
         }
 
+        private void ShowBanner(string message, bool isSuccess, bool showLog)
+        {
+            feedbackText.Text = message;
+            bannerLogBtn.Visibility = showLog ? Visibility.Visible : Visibility.Collapsed;
+            feedbackBanner.SetResourceReference(Border.BackgroundProperty, isSuccess ? "SafeBg" : "SelectedBg");
+            feedbackBanner.SetResourceReference(Border.BorderBrushProperty, isSuccess ? "SafeBorder" : "ChipSelectedBorder");
+            feedbackBanner.Visibility = Visibility.Visible;
+        }
+
+        private void DismissBanner_Click(object sender, RoutedEventArgs e)
+        {
+            feedbackBanner.Visibility = Visibility.Collapsed;
+        }
+
         private async Task RunScanAsync()
         {
             if (_scanCts != null)
                 return;
 
             _scanCts = new CancellationTokenSource();
-            SetBusy(true);
+            SetBusy(true, isScan: true);
             try
             {
                 await _vm.ScanAsync(_scanCts.Token);
@@ -296,7 +275,7 @@ namespace SafeSweep.App
             {
                 _scanCts.Dispose();
                 _scanCts = null;
-                SetBusy(false);
+                SetBusy(false, isScan: false);
             }
         }
 
@@ -306,24 +285,34 @@ namespace SafeSweep.App
                 return;
 
             _scanCts = new CancellationTokenSource();
-            SetBusy(true);
+            SetBusy(true, isScan: false);
             try
             {
                 var summary = await _vm.CleanAsync(selected, _scanCts.Token);
-                var message = $"Freed: {ItemViewModel.FormatSize(summary.FreedBytes)}\n" +
-                              $"Cleaned: {summary.Cleaned}\n" +
-                              $"Skipped: {summary.Skipped}";
-                if (summary.Errors.Count > 0)
+                var freedText = ItemViewModel.FormatSize(summary.FreedBytes);
+                if (summary.Errors.Count == 0)
+                {
+                    ShowBanner(
+                        $"Reclaimed {freedText} across {summary.Cleaned} item{(summary.Cleaned == 1 ? "" : "s")}" +
+                        (summary.Skipped > 0 ? $" ({summary.Skipped} skipped)" : "") + ".",
+                        isSuccess: true,
+                        showLog: true);
+                }
+                else
                 {
                     var errors = string.Join("\n", summary.Errors.Take(8));
                     if (summary.Errors.Count > 8)
                         errors += $"\n... and {summary.Errors.Count - 8} more";
-                    message += "\n\nErrors:\n" + errors;
-                }
 
-                MessageBox.Show(this, message, "Cleanup complete",
-                    MessageBoxButton.OK,
-                    summary.Errors.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
+                    ShowBanner($"Reclaimed {freedText} ({summary.Cleaned} cleaned, {summary.Errors.Count} warning(s)).",
+                        isSuccess: true, showLog: true);
+
+                    MessageBox.Show(this,
+                        $"Freed: {freedText}\nCleaned: {summary.Cleaned}\nSkipped: {summary.Skipped}\n\nErrors:\n{errors}",
+                        "Cleanup completed with warnings",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                }
             }
             catch (OperationCanceledException)
             {
@@ -340,27 +329,14 @@ namespace SafeSweep.App
             {
                 _scanCts.Dispose();
                 _scanCts = null;
-                SetBusy(false);
+                SetBusy(false, isScan: false);
             }
         }
 
-        private void SetBusy(bool busy)
+        private void SetBusy(bool busy, bool isScan)
         {
-            scanBtn.IsEnabled = !busy;
-            cleanBtn.IsEnabled = !busy;
-            refreshBtn.IsEnabled = !busy;
-        }
-
-        private static T? FindAncestor<T>(DependencyObject? current) where T : DependencyObject
-        {
-            while (current != null)
-            {
-                if (current is T match)
-                    return match;
-                current = VisualTreeHelper.GetParent(current);
-            }
-
-            return null;
+            UpdateScanButtonState(busy && isScan);
+            scanBtn.IsEnabled = !busy || isScan;
         }
     }
 }
